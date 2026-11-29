@@ -205,4 +205,47 @@ precondition(!watch.shouldAlert(BatteryMerge.left, 21))
 precondition(watch.shouldAlert(BatteryMerge.left, 15))
 precondition(!watch.shouldAlert(BatteryMerge.left, nil))
 
+// Battery history: record changes, plus a heartbeat every 10 min.
+let h0 = Date(timeIntervalSince1970: 1_700_000_000)
+func sample(_ minutes: Double, _ l: Int?, _ r: Int? = nil, _ c: Int? = nil) -> BatterySample {
+    BatterySample(time: h0 + minutes * 60, left: l, right: r, caseLevel: c)
+}
+precondition(BatteryStats.shouldRecord(sample(0, 80), after: nil))
+precondition(!BatteryStats.shouldRecord(sample(0, nil), after: nil))
+precondition(!BatteryStats.shouldRecord(sample(5, 80), after: sample(0, 80)))
+precondition(BatteryStats.shouldRecord(sample(5, 79), after: sample(0, 80)))
+precondition(BatteryStats.shouldRecord(sample(10, 80), after: sample(0, 80)))
+precondition(!BatteryStats.shouldRecord(sample(0, 79), after: sample(0, 80)))   // same second
+
+// Compact file format round-trips, unknown stays unknown.
+let stored = [sample(0, 80, nil, 44), sample(3, 79, 81, nil)]
+let decoded = try! JSONDecoder().decode([BatterySample].self, from: JSONEncoder().encode(stored))
+precondition(decoded == stored)
+precondition(String(data: try! JSONEncoder().encode([sample(0, 80, nil, 44)]), encoding: .utf8) == "[[1700000000,80,-1,44]]")
+
+// Runs break on a gap over 30 min and on a missing value.
+let gappy = [sample(0, 90), sample(10, 89), sample(50, 88), sample(55, nil), sample(60, 87)]
+precondition(BatteryStats.runs(gappy, .left).map(\.count) == [2, 1, 1])
+
+// Drain: 100 % in the open case for an hour (charging), then 1 % every 4 min = 15 %/h.
+var day: [BatterySample] = [sample(0, 97), sample(20, 98), sample(40, 99), sample(60, 100)]
+for i in 1...20 { day.append(sample(60 + Double(i) * 4, 100 - i)) }
+let rate = BatteryStats.drainPerHour(day, .left)!
+precondition(abs(rate - 15) < 0.01, "rate \(rate)")
+let est = BatteryStats.estimate(day, .left)!
+precondition(est.level == 80 && !est.charging)
+precondition(abs(est.remaining! - 80.0 / 15 * 3600) < 1)
+precondition(BatteryStats.drainPerHour(Array(day.prefix(7)), .left) == nil)   // 2 % is not enough
+precondition(BatteryStats.estimate(day, .right) == nil)
+// Back in the case: a rise means charging, no time left.
+day.append(sample(150, 81))
+precondition(BatteryStats.estimate(day, .left)!.charging)
+precondition(BatteryStats.estimate(day, .left)!.remaining == nil)
+precondition(abs(BatteryStats.drainPerHour(day, .left)! - 15) < 0.01)
+
+// Chart points: thinned per bucket, each run keeps its first and last point.
+let pts = BatteryStats.chartPoints(day, .left, from: h0, to: h0 + 86400, maxPoints: 24)   // 1 h buckets
+precondition(pts.first!.level == 97 && pts.last!.level == 81)
+precondition(pts.count < day.count && Set(pts.map { $0.run }) == [0])
+
 print("Pinna protocol, model and advertisement tests passed")

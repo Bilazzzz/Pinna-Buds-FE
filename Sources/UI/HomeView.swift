@@ -234,22 +234,37 @@ private struct ConnectionBanner: View {
 
 private struct BatteryCard: View {
     @EnvironmentObject private var buds: BudsController
+    @ObservedObject private var history = BatteryHistoryStore.shared
 
     var body: some View {
+        NavigationLink { BatteryHistoryView() } label: { card }
+            .buttonStyle(.plain)
+            .accessibilityHint(L("Shows battery history"))
+    }
+
+    private var card: some View {
         VStack(spacing: 14) {
             HStack {
                 SectionTitle(text: L("Battery"), symbol: "battery.75percent")
                 if let date = buds.battery.updated {
                     Text(date, style: .relative).font(.caption2).foregroundStyle(.tertiary)
                 }
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
             HStack(spacing: 0) {
                 BatteryRing(label: L("Left"), symbol: "l.circle", level: buds.battery.left)
                 BatteryRing(label: L("Right"), symbol: "r.circle", level: buds.battery.right)
                 BatteryRing(label: L("Case"), symbol: "earbuds.case", level: buds.battery.caseLevel)
             }
+            if buds.state == .ready, let left = history.timeLeft {
+                Label(L("≈ %@ left", BatteryFormat.duration(left)), systemImage: "clock")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .transition(.opacity)
+            }
         }
         .padding(18)
+        .contentShape(Rectangle())
         .glassCard()
     }
 }

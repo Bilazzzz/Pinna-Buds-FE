@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.0
+
+- **Battery history**: tap the Battery card for a chart of the left and right earbud and the case over the last 24 hours or 7 days.
+- **Time left**: the Battery card shows about how long the earbuds will last, e.g. "≈ 3 h 40 min left". The estimate learns from how fast your earbuds drained recently, so it follows how you use them (with or without noise cancelling).
+- The history screen also shows each earbud's drain per hour and how long a full charge lasts.
+- The history stays on your iPhone for 14 days. *Clear history* deletes it, and so does *Forget earbuds*.
+
 ## 1.9.4
 
 - Fixes the layout broken in 1.9.3: content reached past the edges of the screen on every iPhone, because the larger background glow stretched the screens. The background no longer affects the layout at all.

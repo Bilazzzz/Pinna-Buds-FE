@@ -196,6 +196,7 @@ final class BudsController: NSObject, ObservableObject {
         for key in ["pinna.adv.token", "pinna.peripheral", "pinna.name", "pinna.model"] { UserDefaults.standard.removeObject(forKey: key) }
         deviceName = nil; modelNumber = nil; model = .unknown; firmware = nil; volume = nil
         battery = BatteryLevels(); merge = BatteryMerge(); advUpdated = nil
+        BatteryHistoryStore.shared.clear()  // the history belongs to the forgotten pair
         state = .searching
         resume()
     }
@@ -392,6 +393,7 @@ final class BudsController: NSObject, ObservableObject {
         if !changed, let last = battery.updated, let now = merged.updated, now.timeIntervalSince(last) < 30 { return }
         guard merged != battery else { return }
         battery = merged
+        BatteryHistoryStore.shared.record(merged)
         guard changed else { return }
         let t = { (v: Int?) in v.map { "\($0)" } ?? "–" }
         note("Battery L \(t(merged.left)) R \(t(merged.right)) case \(t(merged.caseLevel))")

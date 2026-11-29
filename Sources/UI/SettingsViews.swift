@@ -4,6 +4,8 @@ import SwiftUI
 
 struct SettingsPage<Content: View>: View {
     let title: String
+    /// False for pages that work without the earbuds (no "not connected" banner).
+    var needsBuds = true
     @ViewBuilder var content: Content
     @EnvironmentObject private var buds: BudsController
 
@@ -12,7 +14,7 @@ struct SettingsPage<Content: View>: View {
             AppBackground()
             ScrollView {
                 VStack(spacing: 18) {
-                    if !buds.canControl {
+                    if needsBuds && !buds.canControl {
                         Label(L("Earbuds are not connected – changes won't be sent."), systemImage: "exclamationmark.circle")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
