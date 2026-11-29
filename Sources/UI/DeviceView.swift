@@ -104,6 +104,8 @@ struct DiagnosticsView: View {
                 }
             }
 
+            if buds.model.touchLayout == .advancedLighting { GestureTest() }
+
             GlassSection(title: L("Log"), symbol: "list.bullet.rectangle",
                          footer: L("If something doesn't work, send this log. It only contains details about the connection to your earbuds.")) {
                 HStack {
@@ -210,6 +212,43 @@ struct AboutView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(16)
+            }
+        }
+    }
+}
+
+/// shortcut: temporary 1.10.1 test – which 0x90 layout turns gestures off on Buds3 Pro over LE
+/// (0.5.8 sent 7 bytes, 0.6.0+ sends the plugin's 10 with a 0 last byte). Remove once known.
+private struct GestureTest: View {
+    @EnvironmentObject private var buds: BudsController
+    @EnvironmentObject private var store: SettingsStore
+
+    private func payload(_ variant: String, on: Bool) -> [UInt8] {
+        let head: [UInt8] = [on ? 1 : 0, 1, 1, 1, 1, 1, 1]
+        let light = UInt8(max(1, min(3, store.values.touch.lighting)))
+        switch variant {
+        case "A": return head
+        case "B": return head + [1, light, 1]
+        default: return head + [1, light, 0]
+        }
+    }
+
+    var body: some View {
+        GlassSection(title: "Gesture test", symbol: "hand.tap",
+                     footer: "Tap Off, then pinch an earbud. Tell which variant stopped the gestures. A: 7 bytes (0.5.8) · B: 10 bytes, last 1 · C: 10 bytes, last 0 (current).") {
+            ForEach(["A", "B", "C"], id: \.self) { v in
+                HStack {
+                    Text(v).font(.headline.monospaced())
+                    Spacer()
+                    Button("Off") { buds.send(BudsCommand(BudsCommand.ID.lockTouchpad, payload(v, on: false), "Gesture test \(v) off")) }
+                        .glassButton()
+                    Button("On") { buds.send(BudsCommand(BudsCommand.ID.lockTouchpad, payload(v, on: true), "Gesture test \(v) on")) }
+                        .glassButton()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .disabled(!buds.canControl)
+                if v != "C" { RowDivider() }
             }
         }
     }

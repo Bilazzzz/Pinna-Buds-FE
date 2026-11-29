@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1
+
+- Buds3 Pro: a temporary *Gesture test* in *Device → Diagnostics* to find which message turns gestures off – the *Gestures on* switch stopped working on these earbuds.
+
 ## 1.10.0
 
 - **Battery history**: tap the Battery card for a chart of the left and right earbud and the case over the last 24 hours or 7 days.
