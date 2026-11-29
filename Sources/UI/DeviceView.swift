@@ -217,38 +217,59 @@ struct AboutView: View {
     }
 }
 
-/// shortcut: temporary 1.10.1 test – which 0x90 layout turns gestures off on Buds3 Pro over LE
-/// (0.5.8 sent 7 bytes, 0.6.0+ sends the plugin's 10 with a 0 last byte). Remove once known.
+/// shortcut: temporary gesture test (1.10.1–1.10.2) – find any 0x90/0x92 form Buds3 Pro honour over LE.
+/// Samsung's app only ever sends 0x90 over RFCOMM; nobody has confirmed it over LE. Remove once known.
 private struct GestureTest: View {
     @EnvironmentObject private var buds: BudsController
     @EnvironmentObject private var store: SettingsStore
 
-    private func payload(_ variant: String, on: Bool) -> [UInt8] {
-        let head: [UInt8] = [on ? 1 : 0, 1, 1, 1, 1, 1, 1]
-        let light = UInt8(max(1, min(3, store.values.touch.lighting)))
-        switch variant {
-        case "A": return head
-        case "B": return head + [1, light, 1]
-        default: return head + [1, light, 0]
-        }
+    private struct Variant { let name: String; let id: UInt8; let off: [UInt8]; let on: [UInt8] }
+
+    private var variants: [Variant] {
+        let l = UInt8(max(1, min(3, store.values.touch.lighting)))
+        let lock = BudsCommand.ID.lockTouchpad
+        return [
+            Variant(name: "A", id: lock, off: [0, 1, 1, 1, 1, 1, 1], on: [1, 1, 1, 1, 1, 1, 1]),
+            Variant(name: "B", id: lock, off: [0, 1, 1, 1, 1, 1, 1, 1, l, 1], on: [1, 1, 1, 1, 1, 1, 1, 1, l, 1]),
+            Variant(name: "C", id: lock, off: [0, 1, 1, 1, 1, 1, 1, 1, l, 0], on: [1, 1, 1, 1, 1, 1, 1, 1, l, 0]),
+            // Samsung's "Media controls" off: master stays on, tap/double/triple/swipe cleared, hold forced on.
+            Variant(name: "D", id: lock, off: [1, 0, 0, 0, 1, 1, 1, 0, l, 0], on: [1, 1, 1, 1, 1, 1, 1, 1, l, 0]),
+            Variant(name: "E", id: lock, off: [1, 0, 0, 0, 1, 1, 1, 0, l, 1], on: [1, 1, 1, 1, 1, 1, 1, 1, l, 1]),
+            // GalaxyBudsClient's Buds4 layout: reserved, master, gestures…, swipe, calls double, lighting, quick launch.
+            Variant(name: "F", id: lock, off: [0, 0, 0, 0, 0, 1, 1, 1, 0, 1, l, 0], on: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, l, 0]),
+            // 0x92 pinch-and-hold action per side; 0 = off in Samsung's plugin.
+            Variant(name: "G", id: BudsCommand.ID.touchHold, off: [0, 0], on: [UInt8(store.values.holdLeft), UInt8(store.values.holdRight)]),
+        ]
+    }
+
+    private func send(_ id: UInt8, _ payload: [UInt8], _ name: String) {
+        buds.send(BudsCommand(id, payload, name))
     }
 
     var body: some View {
         GlassSection(title: "Gesture test", symbol: "hand.tap",
-                     footer: "Tap Off, then pinch an earbud. Tell which variant stopped the gestures. A: 7 bytes (0.5.8) · B: 10 bytes, last 1 · C: 10 bytes, last 0 (current).") {
-            ForEach(["A", "B", "C"], id: \.self) { v in
+                     footer: "1. Tap Handshake. 2. For each variant tap Off, then pinch and swipe an earbud; if nothing changed tap On and try the next. Tell which variant worked. D/E turn off pinch and swipe only, G only pinch-and-hold.") {
+            HStack {
+                Text("Handshake 0x88").font(.subheadline.weight(.semibold))
+                Spacer()
+                // MANAGER_INFO as Samsung's app sends it first on every connection: [1, 1 Samsung / 2 other, SDK].
+                Button("Samsung") { send(0x88, [1, 1, 34], "Handshake 1") }.glassButton()
+                Button("Other") { send(0x88, [1, 2, 34], "Handshake 2") }.glassButton()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .disabled(!buds.canControl)
+            ForEach(variants, id: \.name) { v in
+                RowDivider()
                 HStack {
-                    Text(v).font(.headline.monospaced())
+                    Text(v.name).font(.headline.monospaced())
                     Spacer()
-                    Button("Off") { buds.send(BudsCommand(BudsCommand.ID.lockTouchpad, payload(v, on: false), "Gesture test \(v) off")) }
-                        .glassButton()
-                    Button("On") { buds.send(BudsCommand(BudsCommand.ID.lockTouchpad, payload(v, on: true), "Gesture test \(v) on")) }
-                        .glassButton()
+                    Button("Off") { send(v.id, v.off, "Gesture test \(v.name) off") }.glassButton()
+                    Button("On") { send(v.id, v.on, "Gesture test \(v.name) on") }.glassButton()
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .disabled(!buds.canControl)
-                if v != "C" { RowDivider() }
             }
         }
     }

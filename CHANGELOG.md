@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.2
+
+- Buds3 Pro: the *Gesture test* in *Device → Diagnostics* adds the handshake Samsung's app sends first (0x88), the official *Media controls* off message, the newer 12-byte layout and turning pinch-and-hold off (0x92).
+
 ## 1.10.1
 
 - Buds3 Pro: a temporary *Gesture test* in *Device → Diagnostics* to find which message turns gestures off – the *Gestures on* switch stopped working on these earbuds.
