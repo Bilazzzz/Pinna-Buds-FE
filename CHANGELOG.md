@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.3
+
+- **Gestures can be turned off again on Buds3 Pro.** The earbuds ignored every gesture message once *Gestures on* had been switched off – which also broke the swipe switch. Pinna now turns off pinch, double and triple pinch and swipe instead, like Samsung's *Media controls*. Pinch and hold stays on (it can't be switched off from an iPhone), so its switch is gone on Buds3 Pro.
+- The temporary *Gesture test* is removed. Thanks for testing!
+
 ## 1.10.2
 
 - Buds3 Pro: the *Gesture test* in *Device → Diagnostics* adds the handshake Samsung's app sends first (0x88), the official *Media controls* off message, the newer 12-byte layout and turning pinch-and-hold off (0x92).

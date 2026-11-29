@@ -149,7 +149,8 @@ precondition(BudsCommand.ambientLevel(-2, levels: 3).payload == data("00"))
 precondition(BudsCommand.balance(40).payload == data("20"))
 var touch = TouchSettings()
 touch.enabled = false
-precondition(BudsCommand.touch(touch, layout: .advancedLighting).payload == data("00 01 01 01 01 01 01 01 01 00"))
+precondition(BudsCommand.touch(touch, layout: .advancedLighting).payload == data("01 00 00 00 01 01 01 00 01 00"))
+precondition(BudsCommand.touch(TouchSettings(), layout: .advancedLighting).payload == data("01 01 01 01 01 01 01 01 01 00"))
 precondition(BudsCommand.touch(touch, layout: .advanced).payload == data("00 01 01 01 01 01 01"))
 precondition(BudsCommand.touch(touch, layout: .single).payload == data("01"))
 

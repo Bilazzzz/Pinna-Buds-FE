@@ -191,10 +191,11 @@ struct TouchView: View {
                     RowDivider()
                     ToggleRow(title: L("Triple pinch"), subtitle: L("Previous track"), symbol: "3.circle", isOn: t.tripleTap) { on in update { $0.tripleTap = on } }
                     RowDivider()
-                    ToggleRow(title: L("Pinch and hold"), symbol: "hand.point.up.left", isOn: t.hold) { on in update { $0.hold = on } }
                     if buds.model.touchLayout == .advancedLighting {
-                        RowDivider()
+                        // Buds3 Pro keep pinch and hold on in this message (as in Samsung's app), so no switch for it.
                         ToggleRow(title: L("Swipe"), subtitle: L("Volume"), symbol: "arrow.up.and.down", isOn: t.swipe) { on in update { $0.swipe = on } }
+                    } else {
+                        ToggleRow(title: L("Pinch and hold"), symbol: "hand.point.up.left", isOn: t.hold) { on in update { $0.hold = on } }
                     }
                 }
             }

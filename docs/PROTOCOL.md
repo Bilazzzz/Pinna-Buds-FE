@@ -72,6 +72,14 @@ Example: ANC on = `FD 04 00 78 01 D1 91 DD`.
 | Buds2 … Buds3 | `[on, tap, double, triple, hold, calls double, calls hold]` |
 | Buds3 Pro | the above + `[swipe, lights 1 steady / 2 solid / 3 breathing, double pinch-and-hold]` |
 
+On Buds3 Pro over Bluetooth LE the earbuds ignore the whole `0x90` message
+when the first byte (touch controls on/off) is `0` (tested on fw
+R630XXU0AZG2, 1.10.2). Pinna therefore always sends `1` there and turns
+gestures off by clearing pinch, double, triple pinch and swipe, the way
+Samsung's *Media controls* switch does; touch-and-hold stays `1`, as in
+Samsung's app. Pinch-and-hold itself can't be turned off this way
+(`0x92 [0, 0]` had no effect).
+
 Lights are switched on and off on the earbuds themselves by pinching and
 holding both earbuds at once; `0x90` only selects their style.
 

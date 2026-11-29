@@ -99,8 +99,11 @@ struct BudsCommand: Equatable {
         case .advanced:
             payload = [flag(t.enabled)] + gestures + [flag(t.callsDoubleTap), flag(t.callsHold)]
         case .advancedLighting:
-            payload = [flag(t.enabled)] + gestures + [flag(t.callsDoubleTap), flag(t.callsHold), flag(t.swipe),
-                                                       UInt8(max(1, min(3, t.lighting))), 0]
+            // Over LE the buds drop the whole message when byte 0 (master) is 0 (tested 1.10.2), so it stays 1
+            // and "off" clears pinches and swipe, like Samsung's "Media controls". Hold is always 1 there too.
+            let on = { (v: Bool) in flag(t.enabled && v) }
+            payload = [1, on(t.tap), on(t.doubleTap), on(t.tripleTap), 1, flag(t.callsDoubleTap), flag(t.callsHold), on(t.swipe),
+                       UInt8(max(1, min(3, t.lighting))), 0]
         }
         return .init(ID.lockTouchpad, payload, "Gestures")
     }
