@@ -173,7 +173,8 @@ jobs:
               "versionDescription": f"Version {label}",
               "downloadURL": url,
               "size": size,
-              "appPermissions": {"entitlements": [], "privacy": {"NSBluetoothAlwaysUsageDescription": permission}},
+              # Must list every entitlement the IPA carries (App Group, embedded with ldid above), or AltStore refuses it.
+              "appPermissions": {"entitlements": ["com.apple.security.application-groups"], "privacy": {"NSBluetoothAlwaysUsageDescription": permission}},
           })
           json.dump(source, open("source/altstore.json", "w"), indent=2, ensure_ascii=False)
           PY
