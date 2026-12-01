@@ -64,6 +64,8 @@ Galaxy Buds expose a Bluetooth LE data channel next to their regular Bluetooth a
 | Galaxy Buds3 Pro (SM-R630) | **Verified** on real hardware |
 | Galaxy Buds, Buds+, Buds Live, Buds Pro, Buds2, Buds2 Pro, Buds FE, Buds Core, Buds3, Buds3 FE, Buds4, Buds4 Pro | Experimental — same messages as Samsung's app, untested. Reports welcome |
 
+Have an experimental model? Run **Device → Diagnostics → Test earbuds** and send the results.
+
 Whether a model exposes the Bluetooth LE data channel can only be confirmed on real hardware; the app detects it after connecting and shows battery only if it is missing.
 
 ## Install

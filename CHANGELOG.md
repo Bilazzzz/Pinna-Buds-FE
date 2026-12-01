@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.0
+
+- **Test earbuds** under *Device → Diagnostics*: try every feature of your model, mark what works and send the results to GitHub. Models confirmed this way can be marked as verified.
+- Earbuds that don't report a model number (e.g. Galaxy Buds Core) are recognised by their name, so all their settings show up.
+
 ## 1.10.3
 
 - **Gestures can be turned off again on Buds3 Pro.** The earbuds ignored every gesture message once *Gestures on* had been switched off – which also broke the swipe switch. Pinna now turns off pinch, double and triple pinch and swipe instead, like Samsung's *Media controls*. Pinch and hold stays on (it can't be switched off from an iPhone), so its switch is gone on Buds3 Pro.

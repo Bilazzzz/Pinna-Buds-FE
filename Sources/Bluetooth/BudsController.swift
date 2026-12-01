@@ -132,6 +132,7 @@ final class BudsController: NSObject, ObservableObject {
             modelNumber = number
             model = BudsModel.detect(modelNumber: number, name: deviceName)
         }
+        detectModelByName()
         // Restore identifier: iOS keeps our link alive in the background and
         // relaunches the app with it if the system had to terminate the app.
         central = CBCentralManager(delegate: self, queue: .main,
@@ -384,6 +385,11 @@ final class BudsController: NSObject, ObservableObject {
         if nearby.count > 40 { nearby.removeLast(nearby.count - 40) }
     }
 
+    /// Some earbuds never report a model number (Buds Core, issue #3); the name still tells.
+    private func detectModelByName() {
+        if model == .unknown { model = BudsModel.detect(modelNumber: nil, name: deviceName) }
+    }
+
     private func publishBattery() {
         let merged = BatteryLevels(left: merge.value(BatteryMerge.left), right: merge.value(BatteryMerge.right),
                                    caseLevel: merge.value(BatteryMerge.caseRole),
@@ -517,6 +523,7 @@ extension BudsController: CBCentralManagerDelegate {
             deviceName = name
             UserDefaults.standard.set(name, forKey: "pinna.name")
         }
+        detectModelByName()
         note("Connected to \(tag(p))")
         rx = nil; batteryRoles.removeAll(); merge.clear(.gatt)
         p.discoverServices([Self.dataPathService, Self.batteryService, Self.deviceInfo, Self.volumeService])

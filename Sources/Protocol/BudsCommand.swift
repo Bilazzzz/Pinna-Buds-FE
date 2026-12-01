@@ -99,7 +99,7 @@ struct BudsCommand: Equatable {
         case .advanced:
             payload = [flag(t.enabled)] + gestures + [flag(t.callsDoubleTap), flag(t.callsHold)]
         case .advancedLighting:
-            // Over LE the buds drop the whole message when byte 0 (master) is 0 (tested 1.10.2), so it stays 1
+            // Over LE, 10-byte messages with byte 0 (master) = 0 had no effect in the 1.10.2 test, so it stays 1
             // and "off" clears pinches and swipe, like Samsung's "Media controls". Hold is always 1 there too.
             let on = { (v: Bool) in flag(t.enabled && v) }
             payload = [1, on(t.tap), on(t.doubleTap), on(t.tripleTap), 1, flag(t.callsDoubleTap), flag(t.callsHold), on(t.swipe),

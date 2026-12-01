@@ -249,4 +249,15 @@ let pts = BatteryStats.chartPoints(day, .left, from: h0, to: h0 + 86400, maxPoin
 precondition(pts.first!.level == 97 && pts.last!.level == 81)
 precondition(pts.count < day.count && Set(pts.map { $0.run }) == [0])
 
+// Guided test: unique ids, report marks, only features the model has.
+for m in BudsModel.all + [.unknown] {
+    let tests = FeatureTest.all(for: m)
+    precondition(Set(tests.map { $0.id }).count == tests.count)
+    for t in tests { precondition(Set(t.steps.map { $0.label }).count == t.steps.count) }
+}
+let core = BudsModel.detect(modelNumber: nil, name: "Galaxy Buds Core")
+precondition(core.id == "budscore" && !FeatureTest.all(for: core).contains { $0.kind == .adaptive || $0.kind == .lighting })
+let testReport = FeatureTest.report(core, modelNumber: nil, firmware: nil, results: ["anc": true, "find": false])
+precondition(testReport.contains("✅ ANC (anc)") && testReport.contains("❌ Find earbuds (find)") && testReport.contains("▫️ Ambient (ambient)"))
+
 print("Pinna protocol, model and advertisement tests passed")

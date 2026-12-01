@@ -11,11 +11,12 @@ enum AppInfo {
 
     /// New GitHub issue with the log filled in; the user reviews it before sending.
     /// Only the header and the last lines fit: GitHub cuts off long URLs.
-    static func issueURL(log: String) -> URL? {
+    static func issueURL(log: String, title: String? = nil, intro: String = "**What happened?**\n\n", lines count: Int = 60) -> URL? {
         let lines = log.components(separatedBy: "\n")
-        let excerpt = (lines.prefix(1) + lines.dropFirst().suffix(60)).joined(separator: "\n")
+        let excerpt = (lines.prefix(1) + lines.dropFirst().suffix(count)).joined(separator: "\n")
         guard var c = URLComponents(string: "https://github.com/ZASAonSK/Pinna/issues/new") else { return nil }
-        c.queryItems = [URLQueryItem(name: "body", value: "**What happened?**\n\n\n**Log**\n```\n\(excerpt)\n```\n")]
+        c.queryItems = [URLQueryItem(name: "body", value: "\(intro)\n\n**Log**\n```\n\(excerpt)\n```\n")]
+        if let title { c.queryItems?.append(URLQueryItem(name: "title", value: title)) }
         let query = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         c.percentEncodedQuery = query
         return c.url

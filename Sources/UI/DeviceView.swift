@@ -104,6 +104,22 @@ struct DiagnosticsView: View {
                 }
             }
 
+            NavigationLink { FeatureTestView() } label: {
+                HStack {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("Test earbuds"))
+                            Text(L("Try every feature and report what works")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } icon: { Image(systemName: "checklist") }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                }
+                .padding(16)
+                .glassCard(cornerRadius: 22, interactive: true)
+            }
+            .buttonStyle(.plain)
+
             GlassSection(title: L("Log"), symbol: "list.bullet.rectangle",
                          footer: L("If something doesn't work, send this log. It only contains details about the connection to your earbuds.")) {
                 HStack {
