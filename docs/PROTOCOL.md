@@ -58,7 +58,7 @@ Example: ANC on = `FD 04 00 78 01 D1 91 DD`.
 | `0x6E` | Calls to earbuds when inserted | `[off]` (inverted) |
 | `0x90` | Gestures and lights | see below |
 | `0x92` | Touch-and-hold action | `[left, right]` |
-| `0x79` | Noise modes for pinch-and-hold | `[left, right]`, bits `0x08` ANC, `0x04` off, `0x02` adaptive, `0x01` ambient |
+| `0x79` | Noise modes for touch-and-hold | Buds FE: `[L ANC, L ambient, L off, R ANC, R ambient, R off]` as six booleans. Bitmask format: `[left, right]`, bits `0x08` ANC, `0x04` off, `0x02` adaptive, `0x01` ambient |
 | `0x95` | Double-tap edge for volume | `[on]` (older models) |
 | `0xA0` / `0xA1` | Find My Earbuds start / stop | — |
 | `0xAF` | Seamless switching | `[off]` (inverted) |
@@ -83,6 +83,19 @@ not known (not reported in the test).
 
 Lights are switched on and off on the earbuds themselves by pinching and
 holding both earbuds at once; `0x90` only selects their style.
+
+## Buds FE on Windows, Linux and iOS
+
+GalaxyBudsClient selects Samsung's SPP UUID `2e73a4ad-332d-41fc-90e2-16bef06523f2` for SM-R400. Windows resolves it with WinRT `GetRfcommServicesForIdAsync` and writes to a `StreamSocket`. Linux registers a BlueZ client profile and writes to the RFCOMM stream returned by BlueZ. The independent galaxy-buds-control implementation uses the same SPP UUID for the FE over BlueZ.
+
+- [Buds FE profile](https://github.com/timschneeb/GalaxyBudsClient/blob/da9da2783f865b97c560e78c5153bc0228c72674/GalaxyBudsClient/Model/Specifications/BudsFeDeviceSpec.cs#L43-L47)
+- [Windows transport](https://github.com/timschneeb/GalaxyBudsClient/blob/da9da2783f865b97c560e78c5153bc0228c72674/GalaxyBudsClient.Platform.WindowsRT/BluetoothService.cs#L250-L284)
+- [Linux transport](https://github.com/timschneeb/GalaxyBudsClient/blob/da9da2783f865b97c560e78c5153bc0228c72674/GalaxyBudsClient.Platform.Linux/BluetoothService.cs#L211-L274)
+- [Independent Linux implementation](https://github.com/aislandener/galaxy-buds-control/blob/main/bin/galaxy-buds)
+
+The FE's six EQ presets already use the `0x86` command in Pinna. Normal sends `00`. Bass, Soft, Dynamic, Clear and Treble send `01` through `05`. The preset and touch-cycle frame tests verify the complete bytes, including the CRC. [EQ encoder](https://github.com/timschneeb/GalaxyBudsClient/blob/da9da2783f865b97c560e78c5153bc0228c72674/GalaxyBudsClient/Message/Encoder/SetEqualizerEncoder.cs#L14-L33) · [Touch-cycle encoder](https://github.com/timschneeb/GalaxyBudsClient/blob/da9da2783f865b97c560e78c5153bc0228c72674/GalaxyBudsClient/Message/Encoder/TouchAndHoldNoiseControlsEncoder.cs#L23-L55)
+
+iOS makes GATT available to apps over LE and BR/EDR. Samsung's SPP UUID identifies an RFCOMM service. It cannot substitute for a writable GATT characteristic. The Pinna write path still requires `A7A48311…`, which the iPhone 15 test has yet to find on the FE. [Apple Core Bluetooth](https://developer.apple.com/videos/play/wwdc2019/901/)
 
 ## Why the app cannot read the current state
 

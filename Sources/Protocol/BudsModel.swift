@@ -68,6 +68,11 @@ struct BudsModel: Equatable, Identifiable {
 
     func has(_ f: Feature) -> Bool { features.contains(f) }
 
+    var touchHoldNoiseModePairs: [Set<NoiseMode>] {
+        guard id == "budsfe" else { return [] }
+        return [[.anc, .ambient], [.anc, .off], [.ambient, .off]]
+    }
+
     static let unknown = BudsModel(
         id: "unknown", name: "Galaxy Buds", modelNumbers: [], names: [], colorIDs: [],
         legacyFrame: false, noiseModes: [.off, .anc, .ambient], ancLevels: 0, ambientLevels: 3,

@@ -85,8 +85,20 @@ struct BudsCommand: Equatable {
         if modes.contains(.ambient) { mask |= 0x01 }
         return mask
     }
-    static func touchHoldNoiseModes(left: Set<NoiseMode>, right: Set<NoiseMode>) -> BudsCommand {
-        .init(ID.touchHoldNoiseModes, [noiseModeMask(left), noiseModeMask(right)], "Touch and hold noise modes")
+    static func touchHoldNoiseModes(left: Set<NoiseMode>, right: Set<NoiseMode>, for model: BudsModel) -> BudsCommand {
+        let payload: [UInt8]
+        let supportedPairs = model.touchHoldNoiseModePairs
+        if let defaultPair = supportedPairs.first {
+            // SM-R400 uses [ANC, Ambient, Off] as booleans for each earbud.
+            let order: [NoiseMode] = [.anc, .ambient, .off]
+            payload = [left, right].flatMap { modes in
+                let pair = supportedPairs.contains(modes) ? modes : defaultPair
+                return order.map { flag(pair.contains($0)) }
+            }
+        } else {
+            payload = [noiseModeMask(left), noiseModeMask(right)]
+        }
+        return .init(ID.touchHoldNoiseModes, payload, "Touch and hold noise modes")
     }
     static func find(_ start: Bool) -> BudsCommand { .init(start ? ID.findStart : ID.findStop, [], start ? "Find start" : "Find stop") }
 

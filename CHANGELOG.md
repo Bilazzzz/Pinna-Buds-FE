@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.5
+
+- Uses the six-byte Galaxy Buds FE format for the touch-and-hold noise cycle and shows its supported combinations.
+- Cross-checks all six Buds FE equalizer command frames with the Windows and Linux client's encoder.
+- Buds FE control from iPhone still requires an accessible Samsung GATT channel.
+
 ## 1.11.4
 
 - Clears pending control attempts after a timeout and checks another eligible GATT peer on a retry.

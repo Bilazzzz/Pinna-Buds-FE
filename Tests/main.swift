@@ -180,8 +180,25 @@ precondition(BudsCommand.touch(touch, layout: .advanced).payload == data("00 01 
 precondition(BudsCommand.touch(touch, layout: .single).payload == data("01"))
 
 // Pinch-and-hold noise modes (0x79): left ANC+off, right ambient+off.
-precondition(frameHex(BudsCommand.touchHoldNoiseModes(left: [.anc, .off], right: [.ambient, .off]).frame) == "FD 05 00 79 0C 05 51 53 DD")
+let buds3Pro = BudsModel.detect(modelNumber: "SM-R630")
+precondition(frameHex(BudsCommand.touchHoldNoiseModes(left: [.anc, .off], right: [.ambient, .off],
+                                                      for: buds3Pro).frame) == "FD 05 00 79 0C 05 51 53 DD")
+// Buds FE uses three booleans per earbud. The bits above are for a different firmware.
+precondition(frameHex(BudsCommand.touchHoldNoiseModes(left: [.anc, .off], right: [.ambient, .off],
+                                                      for: feModel).frame) == "FD 09 00 79 01 00 01 00 01 01 A9 BF DD")
+precondition(BudsCommand.touchHoldNoiseModes(left: [.anc, .ambient], right: [.anc, .ambient],
+                                            for: feModel).payload == data("01 01 00 01 01 00"))
 precondition(BudsCommand.noiseModeMask([.anc, .off, .adaptive, .ambient]) == 0x0F)
+
+// Six SM-R400 presets, cross-checked with GalaxyBudsClient's SPP encoder.
+let feEqualizerFrames = [
+    "FD 04 00 86 00 3E B1 DD", "FD 04 00 86 01 1F A1 DD", "FD 04 00 86 02 7C 91 DD",
+    "FD 04 00 86 03 5D 81 DD", "FD 04 00 86 04 BA F1 DD", "FD 04 00 86 05 9B E1 DD"
+]
+for (preset, packet) in feEqualizerFrames.enumerated() {
+    precondition(BudsCommand.equalizer(preset).frame == data(packet))
+}
+precondition(!feModel.has(.customEqualizer))
 
 // Custom equalizer (0x89): [9, bands…], signed −10…+10, clamped.
 precondition(frameHex(BudsCommand.customEqualizer([1, -1, 0, 0, 0, 0, 0, 0, 14]).frame) == "FD 0D 00 89 09 01 FF 00 00 00 00 00 00 0A 45 08 DD")

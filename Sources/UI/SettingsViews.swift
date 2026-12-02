@@ -271,6 +271,22 @@ private struct HoldModesRow: View {
     @EnvironmentObject private var buds: BudsController
 
     var body: some View {
+        if buds.model.touchHoldNoiseModePairs.isEmpty {
+            modeChips
+        } else {
+            Picker(L("Switches between"), selection: Binding(get: { selected }, set: set)) {
+                ForEach(buds.model.touchHoldNoiseModePairs, id: \.self) { pair in
+                    Text(modes.filter { pair.contains($0) }.map(\.title).joined(separator: " + ")).tag(pair)
+                }
+            }
+            .pickerStyle(.menu)
+            .disabled(!buds.canControl)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+        }
+    }
+
+    private var modeChips: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("Switches between")).font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 6) {

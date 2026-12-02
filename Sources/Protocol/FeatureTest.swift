@@ -96,8 +96,8 @@ struct FeatureTest: Identifiable {
                 Step("Volume", .touchHold(left: 3, right: 3)))
             if m.noiseModes.count > 2 {
                 add(.touchHoldModes, "Switches between", hint: "Then pinch and hold an earbud.",
-                    Step("Off + ANC", .touchHold(left: 2, right: 2), .touchHoldNoiseModes(left: [.off, .anc], right: [.off, .anc])),
-                    Step("Off + Ambient", .touchHold(left: 2, right: 2), .touchHoldNoiseModes(left: [.off, .ambient], right: [.off, .ambient])))
+                    Step("Off + ANC", .touchHold(left: 2, right: 2), .touchHoldNoiseModes(left: [.off, .anc], right: [.off, .anc], for: m)),
+                    Step("Off + Ambient", .touchHold(left: 2, right: 2), .touchHoldNoiseModes(left: [.off, .ambient], right: [.off, .ambient], for: m)))
             }
         }
         toggle(.edgeVolume, .edgeVolume, "Double-tap edge for volume", BudsCommand.edgeVolume)

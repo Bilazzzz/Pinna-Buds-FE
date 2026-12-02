@@ -106,7 +106,8 @@ struct FeatureTestView: View {
         case .ancOneEarbud: commands = [.ancOneEarbud(v.ancOneEarbud, padded: m.paddedAncOneEarbud)]
         case .equalizer, .customEqualizer:
             let curve: [BudsCommand] = m.has(.customEqualizer) ? [.customEqualizer(store.customBands)] : []
-            commands = curve + [BudsCommand.equalizer(v.equalizer)]
+            let preset = !m.has(.customEqualizer) && v.equalizer == BudsCommand.customPreset ? 0 : v.equalizer
+            commands = curve + [BudsCommand.equalizer(preset)]
         case .balance: commands = [.balance(v.balance)]
         case .sidetone: commands = [.sidetone(v.sidetone)]
         case .gamingMode: commands = [.gamingMode(v.gamingMode)]
@@ -116,7 +117,7 @@ struct FeatureTestView: View {
             commands = [.touch(v.touch, layout: m.touchLayout)]
         case .touchHold: commands = [.touchHold(left: v.holdLeft, right: v.holdRight)]
         case .touchHoldModes:
-            commands = [.touchHoldNoiseModes(left: store.holdModes(left: true), right: store.holdModes(left: false)),
+            commands = [.touchHoldNoiseModes(left: store.holdModes(left: true), right: store.holdModes(left: false), for: m),
                         .touchHold(left: v.holdLeft, right: v.holdRight)]
         case .edgeVolume: commands = [.edgeVolume(v.edgeVolume)]
         case .seamless: commands = [.seamless(v.seamless)]

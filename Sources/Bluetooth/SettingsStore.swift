@@ -83,12 +83,14 @@ final class SettingsStore: ObservableObject {
     func setVoiceDetect(_ on: Bool) { apply(.voiceDetect(on)) { $0.voiceDetect = on } }
     func setAncOneEarbud(_ on: Bool) { apply(.ancOneEarbud(on, padded: model.paddedAncOneEarbud)) { $0.ancOneEarbud = on } }
     func setEqualizer(_ v: Int) {
+        guard (0..<BudsCommand.customPreset).contains(v) || (v == BudsCommand.customPreset && model.has(.customEqualizer)) else { return }
         if v == BudsCommand.customPreset { setCustomEqualizer(customBands); return }
         apply(.equalizer(v)) { $0.equalizer = v }
     }
     var customBands: [Int] { values.customEqualizer ?? Array(repeating: 0, count: BudsCommand.customBands.count) }
     /// Like Samsung's app: send the curve, then select the custom preset.
     func setCustomEqualizer(_ bands: [Int]) {
+        guard model.has(.customEqualizer) else { return }
         guard controller.send(.customEqualizer(bands)) else { return }
         controller.send(.equalizer(BudsCommand.customPreset))
         values.customEqualizer = bands
@@ -106,10 +108,14 @@ final class SettingsStore: ObservableObject {
     func setEdgeVolume(_ on: Bool) { apply(.edgeVolume(on)) { $0.edgeVolume = on } }
     static let defaultHoldModes: Set<NoiseMode> = [.anc, .ambient]
     func holdModes(left: Bool) -> Set<NoiseMode> {
-        (left ? values.holdModesLeft : values.holdModesRight) ?? Self.defaultHoldModes
+        let selected = (left ? values.holdModesLeft : values.holdModesRight) ?? Self.defaultHoldModes
+        let pairs = model.touchHoldNoiseModePairs
+        return pairs.isEmpty || pairs.contains(selected) ? selected : Self.defaultHoldModes
     }
     func setHoldModes(left: Set<NoiseMode>, right: Set<NoiseMode>) {
-        apply(.touchHoldNoiseModes(left: left, right: right)) { $0.holdModesLeft = left; $0.holdModesRight = right }
+        let pairs = model.touchHoldNoiseModePairs
+        guard pairs.isEmpty || (pairs.contains(left) && pairs.contains(right)) else { return }
+        apply(.touchHoldNoiseModes(left: left, right: right, for: model)) { $0.holdModesLeft = left; $0.holdModesRight = right }
     }
     func setHold(left: Int, right: Int) { apply(.touchHold(left: left, right: right)) { $0.holdLeft = left; $0.holdRight = right } }
     func setTouch(_ t: TouchSettings) { apply(.touch(t, layout: model.touchLayout)) { $0.touch = t } }
