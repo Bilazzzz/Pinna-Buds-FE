@@ -2,7 +2,9 @@
 
 ## Hardware evidence
 
-On iPhone 15, Pinna 1.11.2 detected an SM-R400 advertisement and displayed both earbud battery levels. Its export showed one named Samsung LE peer with `kCBAdvDataIsConnectable = 0` and no GATT inventory. Pinna 1.11.4 subsequently reported “No compatible control channel found” on that pair. No Samsung settings write was attempted in either session. These observations describe this pair and the observed sessions. An advertisement provides neither an ATT connection nor evidence about services reachable through a separate system peer.
+On iPhone 15, Pinna 1.11.2 detected an SM-R400 advertisement and displayed both earbud battery levels. Its export showed one named Samsung LE peer with `kCBAdvDataIsConnectable = 0` and no GATT inventory. Pinna 1.11.4 subsequently reported “No compatible control channel found” on that pair.
+
+A later export from 1.11.6 (build 9) on the same phone showed the Buds FE as the active A2DP output. Core Bluetooth still reported a single nonconnectable advertisement, zero connected peers matching the Samsung GATT service, and zero matching advertisement candidates. Both attempts on the known BLE identity timed out after 12 seconds. There was no connection callback, no service inventory, and no ATT write or Samsung packet. The export therefore provides no test result for an EQ packet, handshake, or ATT authorization. It establishes that the available Core Bluetooth handles did not open a GATT link on this pair during that session.
 
 ## Transport and API matrix
 
