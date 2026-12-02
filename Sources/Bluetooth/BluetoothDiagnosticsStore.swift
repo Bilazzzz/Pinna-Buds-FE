@@ -27,6 +27,7 @@ final class BluetoothDiagnosticsStore: ObservableObject {
     @Published private(set) var scan = "Stopped"
     @Published private(set) var devices: [BluetoothDiagnosticDevice] = []
     @Published private(set) var gattDevice: UUID?
+    @Published private(set) var lastGattDevice: UUID?
     @Published private(set) var services: [BluetoothDiagnosticService] = []
 
     var capturing = false
@@ -84,12 +85,10 @@ final class BluetoothDiagnosticsStore: ObservableObject {
 
     func beginGatt(for id: UUID) {
         if gattDevice != id { gattDevice = id }
-        if !services.isEmpty { services = [] }
     }
 
     func clearGatt() {
         if gattDevice != nil { gattDevice = nil }
-        if !services.isEmpty { services = [] }
     }
 
     func recordGatt(_ peripheral: CBPeripheral) {
@@ -100,6 +99,7 @@ final class BluetoothDiagnosticsStore: ObservableObject {
             }
             return BluetoothDiagnosticService(id: index, uuid: service.uuid.uuidString, characteristics: characteristics)
         }
+        if lastGattDevice != peripheral.identifier { lastGattDevice = peripheral.identifier }
         if services != snapshot { services = snapshot }
     }
 
@@ -121,8 +121,8 @@ final class BluetoothDiagnosticsStore: ObservableObject {
                 lines.append("  \(key) = \(entry.advertisement[key] ?? "")")
             }
         }
-        if let gattDevice {
-            lines.append(contentsOf: ["", "GATT \(gattDevice)"])
+        if let lastGattDevice {
+            lines.append(contentsOf: ["", "Last GATT inventory for \(lastGattDevice)"])
             for service in services {
                 lines.append("  Service \(service.uuid)")
                 for characteristic in service.characteristics ?? [] {

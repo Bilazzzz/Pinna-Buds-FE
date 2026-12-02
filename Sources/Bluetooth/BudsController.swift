@@ -12,6 +12,7 @@ enum LinkState: Equatable {
     case connecting
     case ready              // control path available
     case noControlPath      // connected, but this device has no Samsung data path
+    case discoveryFailed    // GATT inventory could not be completed
 }
 
 struct BatteryLevels: Equatable {
@@ -130,6 +131,7 @@ final class BudsController: NSObject, ObservableObject {
     private var alternates: [CBPeripheral] = []
     /// When the current connect attempt was (re)issued.
     private var connectIssued: Date?
+    private var gattDiscoveryIssued: Date?
     private var restartAfterCancellation: UUID?
     private var selectedAdvertisementOnly = UserDefaults.standard.bool(forKey: "pinna.advertisingOnly")
     /// No special options: CBConnectPeripheralOptionEnableAutoReconnect made
@@ -144,6 +146,9 @@ final class BudsController: NSObject, ObservableObject {
         if let number = UserDefaults.standard.string(forKey: "pinna.model") {
             modelNumber = number
             model = BudsModel.detect(modelNumber: number, name: deviceName)
+        }
+        if model == .unknown, let hint = UserDefaults.standard.string(forKey: "pinna.modelHint") {
+            model = BudsModel.all.first { $0.id == hint } ?? .unknown
         }
         detectModelByName()
         // Restore identifier: iOS keeps our link alive in the background and
@@ -216,7 +221,7 @@ final class BudsController: NSObject, ObservableObject {
         resetGatt()
         token = nil
         UserDefaults.standard.removeObject(forKey: "pinna.peripherals")
-        for key in ["pinna.adv.token", "pinna.peripheral", "pinna.name", "pinna.model", "pinna.advertisingOnly"] {
+        for key in ["pinna.adv.token", "pinna.peripheral", "pinna.name", "pinna.model", "pinna.modelHint", "pinna.advertisingOnly"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
         deviceName = nil; modelNumber = nil; model = .unknown; firmware = nil; volume = nil
@@ -248,6 +253,7 @@ final class BudsController: NSObject, ObservableObject {
             UserDefaults.standard.removeObject(forKey: "pinna.peripherals")
             UserDefaults.standard.removeObject(forKey: "pinna.adv.token")
             UserDefaults.standard.removeObject(forKey: "pinna.model")
+            UserDefaults.standard.removeObject(forKey: "pinna.modelHint")
             modelNumber = nil
             model = .unknown
             resetGatt()
@@ -259,7 +265,7 @@ final class BudsController: NSObject, ObservableObject {
             deviceName = nearby.name
             UserDefaults.standard.set(nearby.name, forKey: "pinna.name")
         }
-        if modelNumber == nil && nearby.model != .unknown { model = nearby.model }
+        if modelNumber == nil { rememberModelHint(nearby.model) }
         if let data = nearbyManufacturerData[id] {
             updateAdvertisementBattery(data, from: id)
         }
@@ -339,6 +345,10 @@ final class BudsController: NSObject, ObservableObject {
                 // Only a rare safety net: a single earbud answers seldom, and
                 // cancelling every 30 s kept missing it (log 1.6.0, right bud only).
                 self.reissueConnect(reason: "still connecting after 150 s")
+            } else if self.state == .connecting, let issued = self.gattDiscoveryIssued,
+                      Date().timeIntervalSince(issued) > 25 {
+                self.state = .discoveryFailed
+                self.reportBluetoothError("GATT discovery timed out", nil)
             }
             self.updateScan()
             self.refreshBattery()
@@ -446,7 +456,8 @@ final class BudsController: NSObject, ObservableObject {
     private func findConnectedBuds() {
         let connected = central.retrieveConnectedPeripherals(withServices: Self.knownServices)
         if let id = knownID {
-            if let p = connected.first(where: { $0.identifier == id || knownIDs.contains($0.identifier) }) ??
+            if let p = connected.first(where: { $0.identifier == id }) ??
+                connected.first(where: { knownIDs.contains($0.identifier) }) ??
                 (selectedAdvertisementOnly ? nil : central.retrievePeripherals(withIdentifiers: [id]).first) {
                 connect(p)
             } else if selectedAdvertisementOnly {
@@ -510,32 +521,44 @@ final class BudsController: NSObject, ObservableObject {
         batteryRoles.removeAll()
         merge.clear(.gatt)
         firmware = nil
+        gattDiscoveryIssued = nil
         diagnostics.clearGatt()
     }
 
     private func beginGattDiscovery(_ p: CBPeripheral) {
         resetGatt()
+        gattDiscoveryIssued = Date()
         diagnostics.beginGatt(for: p.identifier)
         // Discover every exposed service. The diagnostic inventory remains
         // useful on firmware without the Samsung vendor service.
         p.discoverServices(nil)
     }
 
-    private func updateAdvertisementBattery(_ data: Data, from id: UUID) {
+    @discardableResult
+    private func updateAdvertisementBattery(_ data: Data, from id: UUID) -> Bool {
         let belongsToSelection = id == knownID || id == peripheral?.identifier || knownIDs.contains(id)
         guard belongsToSelection || token != nil,
               let decoded = AdvertisementDecoder.decode(data, tokens: token.map { [$0] } ?? []),
-              decoded.hasBatteryValues, let advertisedToken = decoded.token else { return }
-        if token == nil, belongsToSelection {
+              let advertisedToken = decoded.token else { return false }
+        if token == nil, belongsToSelection, decoded.hasBatteryValues {
             token = advertisedToken
             UserDefaults.standard.set(advertisedToken, forKey: "pinna.adv.token")
         }
-        guard advertisedToken == token else { return }
-        merge.set(.adv, BatteryMerge.left, decoded.a)
-        merge.set(.adv, BatteryMerge.right, decoded.b)
-        merge.set(.adv, BatteryMerge.caseRole, decoded.caseLevel)
-        advUpdated = Date()
-        publishBattery()
+        guard advertisedToken == token else { return false }
+        if decoded.hasBatteryValues {
+            merge.set(.adv, BatteryMerge.left, decoded.a)
+            merge.set(.adv, BatteryMerge.right, decoded.b)
+            merge.set(.adv, BatteryMerge.caseRole, decoded.caseLevel)
+            advUpdated = Date()
+            publishBattery()
+        }
+        return true
+    }
+
+    private func rememberModelHint(_ hint: BudsModel) {
+        guard hint != .unknown else { return }
+        model = hint
+        UserDefaults.standard.set(hint.id, forKey: "pinna.modelHint")
     }
 
     /// Some earbuds never report a model number (Buds Core, issue #3); the name still tells.
@@ -583,6 +606,7 @@ extension BudsController: CBCentralManagerDelegate {
               let p = list.first(where: { $0.identifier == knownID }) ?? list.first else { return }
         peripheral = p
         p.delegate = self
+        connectIssued = p.state == .connected ? nil : Date()
         state = .connecting
         note("Restored link to \(tag(p)) (\(p.state == .connected ? "connected" : "pending"))")
     }
@@ -599,6 +623,7 @@ extension BudsController: CBCentralManagerDelegate {
                 if p.state == .connected {
                     beginGattDiscovery(p)
                 } else if p.state == .disconnected {
+                    connectIssued = Date()
                     central.connect(p, options: connectOptions)
                 }
             }
@@ -623,6 +648,12 @@ extension BudsController: CBCentralManagerDelegate {
         let manufacturer = a[CBAdvertisementDataManufacturerDataKey] as? Data
         let connectable = (a[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue
         let localName = (a[CBAdvertisementDataLocalNameKey] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let matchesSet = manufacturer.map { updateAdvertisementBattery($0, from: p.identifier) } == true
+        let isRemembered = p.identifier == knownID || knownIDs.contains(p.identifier)
+        if model == .unknown, isRemembered || p === peripheral || matchesSet,
+           let color = manufacturer.flatMap(AdvertisementDecoder.modelColorID) {
+            rememberModelHint(BudsModel.detect(colorID: color))
+        }
         if pickerOpen || diagnostics.capturing {
             recordNearby(p, localName: localName, manufacturer: manufacturer, rssi: rssi.intValue,
                          connectable: connectable, connected: p.state == .connected)
@@ -638,7 +669,7 @@ extension BudsController: CBCentralManagerDelegate {
                 note("Found the other earbud \(tag(p))")
                 rememberIdentity(p.identifier)
             }
-            if knownIDs.contains(p.identifier) || p.identifier == knownID {
+            if isRemembered || (selectedAdvertisementOnly && matchesSet && connectable == true) {
                 if peripheral == nil {
                     connect(p)
                 } else if state == .connecting, restartAfterCancellation == nil, p.identifier != peripheral?.identifier,
@@ -650,13 +681,6 @@ extension BudsController: CBCentralManagerDelegate {
                     note("Also waiting for \(tag(p))")
                 }
             }
-        }
-        if let manufacturer {
-            if model == .unknown, p.identifier == knownID || p === peripheral,
-               let color = AdvertisementDecoder.modelColorID(manufacturer) {
-                model = BudsModel.detect(colorID: color)
-            }
-            updateAdvertisementBattery(manufacturer, from: p.identifier)
         }
     }
 
@@ -755,7 +779,7 @@ extension BudsController: CBPeripheralDelegate {
         guard p === peripheral, p.state == .connected, restartAfterCancellation == nil else { return }
         if let error {
             reportBluetoothError("Service discovery failed for \(tag(p))", error)
-            state = .noControlPath
+            state = .discoveryFailed
             return
         }
         let services = p.services ?? []
@@ -771,7 +795,7 @@ extension BudsController: CBPeripheralDelegate {
         guard p === peripheral, p.state == .connected, restartAfterCancellation == nil else { return }
         if let error {
             reportBluetoothError("Characteristic discovery failed for \(s.uuid.uuidString)", error)
-            if s.uuid == Self.dataPathService, rx == nil { state = .noControlPath }
+            if s.uuid == Self.dataPathService, rx == nil { state = .discoveryFailed }
             return
         }
         diagnostics.recordGatt(p)

@@ -145,6 +145,7 @@ private struct HeaderView: View {
         case .searching: return L("Looking for earbuds…")
         case .advertisingOnly: return L("Advertising only")
         case .noControlPath: return L("Battery only")
+        case .discoveryFailed: return L("GATT discovery failed")
         case .bluetoothOff: return L("Bluetooth is off")
         case .unauthorized: return L("No Bluetooth access")
         }
@@ -159,7 +160,7 @@ struct StatusDot: View {
         switch state {
         case .ready: return .green
         case .connecting, .searching: return .orange
-        case .advertisingOnly, .noControlPath: return .yellow
+        case .advertisingOnly, .noControlPath, .discoveryFailed: return .yellow
         case .bluetoothOff, .unauthorized: return .red
         }
     }
@@ -210,6 +211,7 @@ private struct ConnectionBanner: View {
         case .unauthorized: return L("Allow Bluetooth")
         case .advertisingOnly: return L("Earbuds detected")
         case .noControlPath: return L("This model can't be controlled")
+        case .discoveryFailed: return L("GATT discovery failed")
         case .connecting: return L("Connecting")
         default: return L("Earbuds are not connected")
         }
@@ -217,7 +219,7 @@ private struct ConnectionBanner: View {
     private var symbol: String {
         switch buds.state {
         case .bluetoothOff, .unauthorized: return "antenna.radiowaves.left.and.right.slash"
-        case .advertisingOnly, .noControlPath: return "exclamationmark.triangle"
+        case .advertisingOnly, .noControlPath, .discoveryFailed: return "exclamationmark.triangle"
         default: return "earbuds"
         }
     }
@@ -227,6 +229,7 @@ private struct ConnectionBanner: View {
         case .unauthorized: return L("Allow Bluetooth in Settings → Pinna.")
         case .advertisingOnly: return L("Bluetooth advertisements are available. GATT controls require a connection.")
         case .noControlPath: return L("This Bluetooth connection has no available Samsung control channel.")
+        case .discoveryFailed: return L("Bluetooth Diagnostics has the last error and any reported services.")
         case .connecting: return L("One moment… If it takes long, open the case or put the earbuds in your ears.") + "\n" + L("Still not connecting? Put the earbuds in pairing mode – Pinna connects right away.")
         default: return L("Keep your earbuds near the phone (case open or in your ears) and pick them from the list. Next time Pinna connects on its own.")
         }

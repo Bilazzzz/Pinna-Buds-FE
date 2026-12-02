@@ -41,8 +41,13 @@ private struct BluetoothDiagnosticsContent: View {
             }
 
             GlassSection(title: L("GATT services and characteristics"), symbol: "list.bullet.indent") {
-                if diagnostics.services.isEmpty {
+                if let id = diagnostics.lastGattDevice {
+                    InfoRow(title: L("Last GATT inventory"), value: id.uuidString)
+                } else {
                     Text(L("Services appear after a GATT connection.")).foregroundStyle(.secondary).padding(16)
+                }
+                if diagnostics.lastGattDevice != nil && diagnostics.services.isEmpty {
+                    Text(L("No services reported.")).foregroundStyle(.secondary).padding(16)
                 }
                 ForEach(diagnostics.services) { service in
                     VStack(alignment: .leading, spacing: 8) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.2
+
+- Keeps the last GATT inventory available for export after a disconnect and distinguishes discovery errors from a successfully inspected device without a Samsung control channel.
+- Restores the model of renamed Buds from their advertisement and keeps the reconnect timer active for links restored by iOS.
+- Includes Galaxy Buds FE recognition from Samsung BLE advertisements, Bluetooth Diagnostics, and arm64 IPA packaging and validation.
+
 ## 1.11.1
 
 - Galaxy Buds FE (SM-R400) can be identified from their BLE name or Samsung Easy Setup advertisement, even when the advertisement offers no incoming GATT connection.
