@@ -14,6 +14,19 @@ precondition(BudsModel.detect(modelNumber: "SM-R400N").id == "budsfe")
 precondition(AdvertisementDecoder.modelColorID(feFrame) == 0x014B)
 let feBattery = AdvertisementDecoder.decode(feFrame)
 precondition(feBattery?.caseLevel == 78 && feBattery?.a == 100 && feBattery?.b == 100)
+var feWithoutCase = feFrame
+feWithoutCase[33] = 0x65
+feWithoutCase[34] = 0x63
+feWithoutCase[35] = 0x62
+let partialFE = AdvertisementDecoder.decode(feWithoutCase)
+precondition(partialFE?.caseLevel == nil && partialFE?.a == 99 && partialFE?.b == 98)
+
+let feModel = feIdentity.model
+precondition(feModel.controlPeerIndex(names: ["Galaxy Buds3 FE", "Galaxy Buds FE"], selectedName: "Buds FE") == 1)
+precondition(feModel.controlPeerIndex(names: ["Buds FE", "Galaxy Buds FE"], selectedName: "Buds FE") == 0)
+precondition(feModel.controlPeerIndex(names: ["Buds FE", "Buds FE"], selectedName: "Buds FE") == nil)
+precondition(feModel.controlPeerIndex(names: ["Galaxy Buds3 FE", nil], selectedName: "Buds FE") == nil)
+precondition(feModel.controlPeerIndex(names: ["Buds FE"], selectedName: "Studio earbuds") == nil)
 
 // Real 39-byte merged advertisement + scan response from the inspected Buds3 Pro.
 let frame = data("75 00 42 09 81 02 14 15 03 21 01 08 A2 0C 01 54 06 3C 00 00 00 00 00 00 00 00 00 5A 1E 77 C3 08 00 2C 58 58 00 03 14")

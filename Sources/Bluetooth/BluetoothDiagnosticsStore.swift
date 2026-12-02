@@ -1,3 +1,4 @@
+import AVFAudio
 import Combine
 import CoreBluetooth
 import Foundation
@@ -25,6 +26,7 @@ final class BluetoothDiagnosticsStore: ObservableObject {
     @Published private(set) var managerState = "Unknown"
     @Published private(set) var authorization = "Not determined"
     @Published private(set) var scan = "Stopped"
+    @Published private(set) var bluetoothAudioOutput: String?
     @Published private(set) var devices: [BluetoothDiagnosticDevice] = []
     @Published private(set) var gattDevice: UUID?
     @Published private(set) var lastGattDevice: UUID?
@@ -77,6 +79,16 @@ final class BluetoothDiagnosticsStore: ObservableObject {
         if devices != snapshot { devices = snapshot }
     }
 
+    func refreshAudioOutput() {
+        // Read the route without configuring or activating the audio session.
+        let bluetooth = AVAudioSession.sharedInstance().currentRoute.outputs.filter {
+            [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE].contains($0.portType)
+        }
+        let routes = bluetooth.map { "\($0.portName) (\($0.portType.rawValue))" }
+        let value = routes.isEmpty ? nil : routes.joined(separator: ", ")
+        if bluetoothAudioOutput != value { bluetoothAudioOutput = value }
+    }
+
     func clearCapture() {
         discovered.removeAll()
         advertisements.removeAll()
@@ -108,6 +120,7 @@ final class BluetoothDiagnosticsStore: ObservableObject {
             "Pinna Bluetooth Diagnostics",
             "iOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
             "CBCentralManager: \(managerState) / \(authorization) / \(scan)",
+            "Current Bluetooth audio output: \(bluetoothAudioOutput ?? "-")",
             "",
             "Devices reported by Core Bluetooth"
         ]

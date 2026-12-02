@@ -61,9 +61,9 @@ private struct HomeCardView: View {
         switch card {
         case .battery: BatteryCard()
         case .volume: if buds.volume != nil { VolumeCard() }
-        case .noise: if buds.model.noiseModes.count > 1 { NoiseControlCard() }
-        case .equalizer: if buds.model.has(.equalizer) { EqualizerCard() }
-        case .tiles: QuickTiles()
+        case .noise: if !buds.showsBatteryOnly && buds.model.noiseModes.count > 1 { NoiseControlCard() }
+        case .equalizer: if !buds.showsBatteryOnly && buds.model.has(.equalizer) { EqualizerCard() }
+        case .tiles: if !buds.showsBatteryOnly { QuickTiles() }
         case .menu: MenuLinks()
         }
     }
@@ -143,7 +143,7 @@ private struct HeaderView: View {
         case .ready: return buds.model == .unknown ? L("Connected") : buds.model.name
         case .connecting: return L("Connecting…")
         case .searching: return L("Looking for earbuds…")
-        case .advertisingOnly: return L("Advertising only")
+        case .advertisingOnly: return L("Battery only")
         case .noControlPath: return L("Battery only")
         case .discoveryFailed: return L("GATT discovery failed")
         case .bluetoothOff: return L("Bluetooth is off")
@@ -186,13 +186,28 @@ private struct ConnectionBanner: View {
         VStack(alignment: .leading, spacing: 12) {
             Label(title, systemImage: symbol).font(.headline)
             Text(message).font(.subheadline).foregroundStyle(.secondary)
-            HStack {
-                if buds.state == .bluetoothOff || buds.state == .unauthorized {
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                    } label: { Label(L("Settings"), systemImage: "gear") }
-                    .glassButton(prominent: true)
-                } else {
+            if buds.showsBatteryOnly {
+                if buds.controlCheck == .unavailable {
+                    Text(L("No compatible control channel found"))
+                        .font(.footnote.weight(.medium))
+                }
+                Button { buds.findControlChannel() } label: {
+                    Label(buds.controlCheck == .checking ? L("Checking Bluetooth control…") : L("Find control channel"),
+                          systemImage: "antenna.radiowaves.left.and.right")
+                }
+                .glassButton(prominent: true)
+                .disabled(buds.controlCheck == .checking)
+                NavigationLink { BluetoothDiagnosticsView() } label: {
+                    Label(L("Bluetooth Diagnostics"), systemImage: "stethoscope")
+                }
+                .glassButton()
+            } else if buds.state == .bluetoothOff || buds.state == .unauthorized {
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                } label: { Label(L("Settings"), systemImage: "gear") }
+                .glassButton(prominent: true)
+            } else {
+                HStack {
                     Button { showPicker = true } label: { Label(L("Choose earbuds"), systemImage: "earbuds") }
                         .glassButton(prominent: true)
                     Button { buds.reconnect() } label: { Label(L("Retry"), systemImage: "arrow.clockwise") }
@@ -206,6 +221,7 @@ private struct ConnectionBanner: View {
     }
 
     private var title: String {
+        if buds.showsBatteryOnly { return L("Earbuds detected") }
         switch buds.state {
         case .bluetoothOff: return L("Turn on Bluetooth")
         case .unauthorized: return L("Allow Bluetooth")
@@ -224,6 +240,9 @@ private struct ConnectionBanner: View {
         }
     }
     private var message: String {
+        if buds.showsBatteryOnly {
+            return L("Battery readings are available. EQ, noise control and gestures require a compatible Bluetooth control channel.")
+        }
         switch buds.state {
         case .bluetoothOff: return L("Pinna needs Bluetooth to find your earbuds.")
         case .unauthorized: return L("Allow Bluetooth in Settings → Pinna.")
@@ -289,9 +308,17 @@ private struct BatteryRing: View {
                     .stroke(Palette.battery(level).gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(Motion.smooth, value: level)
-                VStack(spacing: 0) {
-                    Text(level.map { "\($0)" } ?? "–").font(.title3.bold()).contentTransition(.numericText())
-                    if level != nil { Text("%").font(.caption2).foregroundStyle(.secondary) }
+                if let level {
+                    VStack(spacing: 0) {
+                        Text("\(level)").font(.title3.bold()).contentTransition(.numericText())
+                        Text("%").font(.caption2).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(L("No data"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(5)
                 }
             }
             .frame(width: 74, height: 74)
@@ -462,15 +489,15 @@ private struct MenuLinks: View {
     var body: some View {
         let m = buds.model
         VStack(spacing: 0) {
-            if m.has(.equalizer) || m.has(.balance) || m.has(.sidetone) {
+            if !buds.showsBatteryOnly && (m.has(.equalizer) || m.has(.balance) || m.has(.sidetone)) {
                 MenuRow(title: L("Sound"), subtitle: L("Equalizer, balance, calls"), symbol: "slider.vertical.3", color: .pink) { SoundView() }
                 Divider().padding(.leading, 60)
             }
-            if m.has(.touchLock) || m.has(.touchHold) || m.has(.lighting) {
+            if !buds.showsBatteryOnly && (m.has(.touchLock) || m.has(.touchHold) || m.has(.lighting)) {
                 MenuRow(title: m.has(.lighting) ? L("Gestures & lights") : L("Gestures"), subtitle: L("Pinches, hold, swipe"), symbol: "hand.tap.fill", color: .purple) { TouchView() }
                 Divider().padding(.leading, 60)
             }
-            if m.has(.inEarDetection) || m.has(.ancOneEarbud) || m.has(.seamless) || m.has(.neckStretch) {
+            if !buds.showsBatteryOnly && (m.has(.inEarDetection) || m.has(.ancOneEarbud) || m.has(.seamless) || m.has(.neckStretch)) {
                 MenuRow(title: L("More features"), subtitle: L("In-ear detection, switching, health"), symbol: "sparkles", color: .blue) { MoreView() }
                 Divider().padding(.leading, 60)
             }

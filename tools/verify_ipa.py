@@ -82,6 +82,7 @@ def verify(ipa, version, build):
             (APP, "Pinna", APP_ID, "APPL", ("CoreBluetooth", "SwiftUI")),
             (WIDGET, "PinnaWidgets", f"{APP_ID}.widgets", "XPC!", ("WidgetKit", "SwiftUI")),
         ):
+            require(str(bundle / "ru.lproj/Localizable.strings") in entries, f"Missing Russian localisation: {bundle}")
             info = plistlib.loads(archive.read(str(bundle / "Info.plist")))
             expected = {
                 "CFBundleExecutable": executable,
@@ -95,6 +96,7 @@ def verify(ipa, version, build):
             for key, value in expected.items():
                 require(info.get(key) == value, f"{bundle} {key} must be {value!r}; got {info.get(key)!r}")
             if bundle == APP:
+                require(str(bundle / "ru.lproj/InfoPlist.strings") in entries, "Missing Russian permission strings")
                 usage = info.get("NSBluetoothAlwaysUsageDescription")
                 require(isinstance(usage, str) and usage.strip(), "Missing NSBluetoothAlwaysUsageDescription")
                 require("bluetooth-central" in info.get("UIBackgroundModes", []), "Missing bluetooth-central background mode")

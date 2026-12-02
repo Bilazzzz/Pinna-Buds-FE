@@ -155,4 +155,19 @@ struct BudsModel: Equatable, Identifiable {
         guard let n = name?.lowercased() else { return false }
         return n.contains("buds")
     }
+
+    /// For system-connected GATT peers, prefer the exact selected name.
+    /// A single matching model is a candidate only when names are unambiguous.
+    func controlPeerIndex(names: [String?], selectedName: String?) -> Int? {
+        guard self != .unknown else { return nil }
+        if let selectedName, !selectedName.isEmpty {
+            let exact = names.indices.filter { names[$0]?.caseInsensitiveCompare(selectedName) == .orderedSame }
+            if !exact.isEmpty { return exact.count == 1 ? exact.first : nil }
+            // A custom name is meaningful identity evidence. Do not fall back
+            // to another pair that merely has the same model.
+            guard Self.detect(modelNumber: nil, name: selectedName) == self else { return nil }
+        }
+        let modelMatches = names.indices.filter { Self.detect(modelNumber: nil, name: names[$0]) == self }
+        return modelMatches.count == 1 ? modelMatches.first : nil
+    }
 }

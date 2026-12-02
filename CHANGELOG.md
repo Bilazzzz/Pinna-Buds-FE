@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.3
+
+- Adds Russian localisation for the app, widgets, Shortcuts action labels, and the Bluetooth permission prompt.
+- Adds a bounded control-channel check for Buds FE, including separately identified GATT peers connected to iOS.
+- Keeps the battery screen available when the control channel is unavailable. Missing readings are labelled explicitly, and diagnostics show the current Bluetooth audio output separately from GATT.
+- Documents the iPhone 15 and iOS 27.2.1 hardware test of discovery and earbud battery readings.
+
 ## 1.11.2
 
 - Keeps the last GATT inventory available for export after a disconnect and distinguishes discovery errors from a successfully inspected device without a Samsung control channel.

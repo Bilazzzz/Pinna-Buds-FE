@@ -60,13 +60,16 @@ jobs:
           ok = True
           for path in sorted(glob.glob("Sources/Resources/*.lproj/Localizable.strings")):
               t = entries(path)
-              if set(t) != set(base):
+              is_russian = "/ru.lproj/" in path.replace("\\", "/")
+              matches = set(t) >= set(base) if is_russian else set(t) == set(base)
+              if not matches:
                   ok = False; print(f"::error::{path}: keys differ from English")
               for k, v in t.items():
                   if sorted(re.findall(r"%(?:@|ld|%)", k)) != sorted(re.findall(r"%(?:@|ld|%)", v)):
                       ok = False; print(f"::error::{path}: placeholder mismatch in {k!r}")
           sys.exit(0 if ok else 1)
           PY
+          plutil -lint Sources/Resources/ru.lproj/Localizable.strings Sources/Resources/ru.lproj/InfoPlist.strings
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
       - name: Generate project

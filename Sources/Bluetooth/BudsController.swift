@@ -15,6 +15,10 @@ enum LinkState: Equatable {
     case discoveryFailed    // GATT inventory could not be completed
 }
 
+enum ControlCheck: Equatable {
+    case idle, checking, unavailable
+}
+
 struct BatteryLevels: Equatable {
     var left: Int?
     var right: Int?
@@ -99,8 +103,14 @@ final class BudsController: NSObject, ObservableObject {
     @Published private(set) var log: [LogLine] = []
     @Published private(set) var lastSendOK: Date?
     @Published private(set) var lastError: String?
+    @Published private(set) var controlCheck: ControlCheck = .idle
 
     var canControl: Bool { state == .ready }
+    var showsBatteryOnly: Bool {
+        guard model.id == "budsfe" else { return false }
+        return state == .advertisingOnly || state == .noControlPath || state == .discoveryFailed ||
+            (state == .connecting && controlCheck == .checking)
+    }
     let diagnostics = BluetoothDiagnosticsStore()
     var currentDeviceID: UUID? { peripheral?.identifier ?? knownID }
     var hasKnownDevice: Bool { knownID != nil }
@@ -133,6 +143,9 @@ final class BudsController: NSObject, ObservableObject {
     private var connectIssued: Date?
     private var gattDiscoveryIssued: Date?
     private var restartAfterCancellation: UUID?
+    private var controlCheckTimer: Timer?
+    private var expiredControlCheck: UUID?
+    private var checkedControlPeers: Set<UUID> = []
     private var selectedAdvertisementOnly = UserDefaults.standard.bool(forKey: "pinna.advertisingOnly")
     /// No special options: CBConnectPeripheralOptionEnableAutoReconnect made
     /// every connect to Galaxy Buds3 Pro fail with "invalid parameters" (1.0.1).
@@ -166,6 +179,7 @@ final class BudsController: NSObject, ObservableObject {
 
     deinit {
         retryTimer?.invalidate()
+        controlCheckTimer?.invalidate()
         for o in observers { NotificationCenter.default.removeObserver(o) }
     }
 
@@ -212,11 +226,40 @@ final class BudsController: NSObject, ObservableObject {
         else { resume() }
     }
 
+    /// Try the system's GATT handles for this pair before the advertised handle.
+    /// The latter may be usable over Classic GATT even if its LE event is passive.
+    func findControlChannel() {
+        guard central.state == .poweredOn, let id = knownID, controlCheck != .checking,
+              expiredControlCheck == nil, !canControl else { return }
+        controlCheck = .checking
+        checkedControlPeers.removeAll()
+        retryNotBefore = .distantPast
+        updateScan()
+        let candidate = unambiguousControlPeer(central.retrieveConnectedPeripherals(withServices: [Self.dataPathService])) ??
+            unambiguousControlPeer(central.retrieveConnectedPeripherals(withServices: Self.knownServices)) ??
+            peripheral ?? observedPeripherals[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first
+        guard let candidate else {
+            note("No Core Bluetooth handle for the selected earbuds")
+            finishControlCheck(available: false)
+            return
+        }
+        if candidate === peripheral, candidate.state == .connected {
+            state = .connecting
+            beginGattDiscovery(candidate)
+            startControlCheckTimer(for: candidate)
+        } else if candidate === peripheral, candidate.state == .connecting {
+            startControlCheckTimer(for: candidate)
+        } else {
+            connect(candidate)
+        }
+    }
+
     /// Forget the remembered buds (e.g. when switching to another pair).
     func forget() {
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         cancelAlternates()
         peripheral = nil; restartAfterCancellation = nil; knownID = nil; knownIDs = []
+        clearControlCheck()
         selectedAdvertisementOnly = false
         resetGatt()
         token = nil
@@ -247,6 +290,7 @@ final class BudsController: NSObject, ObservableObject {
             cancelAlternates()
             peripheral = nil
             restartAfterCancellation = nil
+            clearControlCheck()
             knownIDs.removeAll()
             token = nil; advUpdated = nil; merge = BatteryMerge()
             battery = BatteryLevels(); lowBattery = LowBatteryWatch()
@@ -273,7 +317,9 @@ final class BudsController: NSObject, ObservableObject {
             setAdvertisementOnly(true)
             state = .advertisingOnly
             note("Selected \(tag(p)) for advertisement telemetry")
+            findConnectedBuds()
         } else {
+            setAdvertisementOnly(false)
             retryNotBefore = .distantPast
             connect(p)
         }
@@ -294,6 +340,7 @@ final class BudsController: NSObject, ObservableObject {
     /// Refresh the picker list with devices already connected to the iPhone.
     func refreshNearby() {
         updateCentralDiagnostics()
+        if diagnostics.capturing { diagnostics.refreshAudioOutput() }
         guard central.state == .poweredOn, UIApplication.shared.applicationState != .background else { return }
         updateScan()
         let connected = central.retrieveConnectedPeripherals(withServices: Self.knownServices)
@@ -456,12 +503,18 @@ final class BudsController: NSObject, ObservableObject {
     private func findConnectedBuds() {
         let connected = central.retrieveConnectedPeripherals(withServices: Self.knownServices)
         if let id = knownID {
-            if let p = connected.first(where: { $0.identifier == id }) ??
-                connected.first(where: { knownIDs.contains($0.identifier) }) ??
+            let alreadyConnected = connected.first { $0.identifier == id && !checkedControlPeers.contains(id) } ??
+                connected.first { knownIDs.contains($0.identifier) }
+            if let p = alreadyConnected ??
                 (selectedAdvertisementOnly ? nil : central.retrievePeripherals(withIdentifiers: [id]).first) {
                 connect(p)
             } else if selectedAdvertisementOnly {
                 state = .advertisingOnly
+                // The system can expose GATT through a different UUID from the
+                // passive battery advertisement when the headset is already paired.
+                if let p = unambiguousControlPeer(central.retrieveConnectedPeripherals(withServices: [Self.dataPathService])) {
+                    connect(p)
+                }
             }
         } else if let p = central.retrieveConnectedPeripherals(withServices: [Self.dataPathService]).first ??
             connected.first(where: { BudsModel.looksLikeBuds($0.name) }) {
@@ -469,8 +522,15 @@ final class BudsController: NSObject, ObservableObject {
         }
     }
 
+    private func unambiguousControlPeer(_ peers: [CBPeripheral]) -> CBPeripheral? {
+        let candidates = peers.filter { !checkedControlPeers.contains($0.identifier) }
+        if let exact = candidates.first(where: { $0.identifier == knownID }) { return exact }
+        guard let index = model.controlPeerIndex(names: candidates.map(\.name), selectedName: deviceName) else { return nil }
+        return candidates[index]
+    }
+
     private func connect(_ p: CBPeripheral) {
-        guard Date() >= retryNotBefore else { return }
+        guard Date() >= retryNotBefore, p.identifier != expiredControlCheck else { return }
         // A second connect to the same buds would cancel the pending one.
         if let current = peripheral, current.identifier == p.identifier, state == .connecting || state == .ready { return }
         if let old = peripheral, old.identifier != p.identifier { central.cancelPeripheralConnection(old) }
@@ -481,6 +541,9 @@ final class BudsController: NSObject, ObservableObject {
         state = .connecting
         connectIssued = Date()
         note("Connecting to \(tag(p))")
+        if controlCheck == .checking || (selectedAdvertisementOnly && model.id == "budsfe") {
+            startControlCheckTimer(for: p)
+        }
         central.connect(p, options: connectOptions)
         startAlternates(except: p.identifier)
     }
@@ -514,6 +577,44 @@ final class BudsController: NSObject, ObservableObject {
     private func setAdvertisementOnly(_ value: Bool) {
         selectedAdvertisementOnly = value
         UserDefaults.standard.set(value, forKey: "pinna.advertisingOnly")
+    }
+
+    private func startControlCheckTimer(for p: CBPeripheral) {
+        controlCheckTimer?.invalidate()
+        controlCheck = .checking
+        let id = p.identifier
+        controlCheckTimer = Timer.scheduledTimer(withTimeInterval: 12, repeats: false) { [weak self] _ in
+            guard let self, let current = self.peripheral, current.identifier == id, self.controlCheck == .checking else { return }
+            self.note("Control check timed out for \(self.tag(current))")
+            self.finishControlCheck(available: false)
+            if current.state == .connected {
+                self.state = .discoveryFailed
+            } else {
+                self.state = self.selectedAdvertisementOnly ? .advertisingOnly : .searching
+                if current.state == .disconnected {
+                    self.peripheral = nil
+                } else {
+                    self.expiredControlCheck = id
+                    self.central.cancelPeripheralConnection(current)
+                }
+            }
+        }
+    }
+
+    private func finishControlCheck(available: Bool) {
+        guard controlCheck == .checking else { return }
+        if !available, let p = peripheral { checkedControlPeers.insert(p.identifier) }
+        controlCheckTimer?.invalidate()
+        controlCheckTimer = nil
+        controlCheck = available ? .idle : .unavailable
+    }
+
+    private func clearControlCheck() {
+        controlCheckTimer?.invalidate()
+        controlCheckTimer = nil
+        controlCheck = .idle
+        expiredControlCheck = nil
+        checkedControlPeers.removeAll()
     }
 
     private func resetGatt() {
@@ -626,6 +727,9 @@ extension BudsController: CBCentralManagerDelegate {
                     connectIssued = Date()
                     central.connect(p, options: connectOptions)
                 }
+                if selectedAdvertisementOnly && model.id == "budsfe" {
+                    startControlCheckTimer(for: p)
+                }
             }
             resume()
         default:
@@ -633,6 +737,7 @@ extension BudsController: CBCentralManagerDelegate {
             peripheral = nil
             alternates.removeAll()
             restartAfterCancellation = nil
+            clearControlCheck()
             scanMode = nil
             nearbyRecords.removeAll()
             nearbyManufacturerData.removeAll()
@@ -669,7 +774,8 @@ extension BudsController: CBCentralManagerDelegate {
                 note("Found the other earbud \(tag(p))")
                 rememberIdentity(p.identifier)
             }
-            if isRemembered || (selectedAdvertisementOnly && matchesSet && connectable == true) {
+            if !checkedControlPeers.contains(p.identifier),
+               isRemembered || (selectedAdvertisementOnly && matchesSet && connectable == true) {
                 if peripheral == nil {
                     connect(p)
                 } else if state == .connecting, restartAfterCancellation == nil, p.identifier != peripheral?.identifier,
@@ -687,7 +793,7 @@ extension BudsController: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
         let isAlternate = alternates.contains { $0 === p }
         guard p === peripheral || isAlternate else { return }
-        if p.identifier == restartAfterCancellation {
+        if p.identifier == restartAfterCancellation || p.identifier == expiredControlCheck {
             central.cancelPeripheralConnection(p)
             return
         }
@@ -700,15 +806,11 @@ extension BudsController: CBCentralManagerDelegate {
         peripheral = p
         p.delegate = self
         connectIssued = nil
-        knownID = p.identifier
-        setAdvertisementOnly(false)
-        watchConnectionEvents()
-        UserDefaults.standard.set(p.identifier.uuidString, forKey: "pinna.peripheral")
-        if let name = p.name {
-            deviceName = name
-            UserDefaults.standard.set(name, forKey: "pinna.name")
+        if controlCheck != .checking {
+            rememberConnectedPeer(p)
+        } else if isAlternate {
+            startControlCheckTimer(for: p)
         }
-        detectModelByName()
         note("Connected to \(tag(p))")
         lastError = nil
         if let data = nearbyManufacturerData[p.identifier] { updateAdvertisementBattery(data, from: p.identifier) }
@@ -719,6 +821,7 @@ extension BudsController: CBCentralManagerDelegate {
         // iOS also reports our own LE link here, so this must never cancel
         // anything; it only starts a connect when none is pending.
         guard event == .peerConnected, p.identifier == knownID || knownIDs.contains(p.identifier), peripheral == nil else { return }
+        checkedControlPeers.remove(p.identifier)
         note("Earbuds connected to the phone")
         connect(p)
     }
@@ -728,6 +831,7 @@ extension BudsController: CBCentralManagerDelegate {
         guard p === peripheral else { return }
         if finishCancellation(p) { return }
         reportBluetoothError("Connection failed for \(tag(p))", error)
+        finishControlCheck(available: false)
         cancelAlternates()
         retryNotBefore = Date().addingTimeInterval(3)
         peripheral = nil
@@ -743,6 +847,12 @@ extension BudsController: CBCentralManagerDelegate {
         else { note("Disconnected \(tag(p))") }
         resetGatt()
         publishBattery()
+        if controlCheck == .checking || selectedAdvertisementOnly {
+            finishControlCheck(available: false)
+            peripheral = nil
+            state = selectedAdvertisementOnly ? .advertisingOnly : .searching
+            return
+        }
         if central.state == .poweredOn {
             // Reconnect right away; iOS completes it when the buds are back.
             state = .connecting
@@ -756,11 +866,28 @@ extension BudsController: CBCentralManagerDelegate {
     }
 
     private func finishCancellation(_ p: CBPeripheral) -> Bool {
+        if expiredControlCheck == p.identifier {
+            expiredControlCheck = nil
+            peripheral = nil
+            return true
+        }
         guard restartAfterCancellation == p.identifier else { return false }
         restartAfterCancellation = nil
         peripheral = nil
         if central.state == .poweredOn { connect(p) }
         return true
+    }
+
+    private func rememberConnectedPeer(_ p: CBPeripheral) {
+        knownID = p.identifier
+        setAdvertisementOnly(false)
+        UserDefaults.standard.set(p.identifier.uuidString, forKey: "pinna.peripheral")
+        if let name = p.name {
+            deviceName = name
+            UserDefaults.standard.set(name, forKey: "pinna.name")
+        }
+        detectModelByName()
+        watchConnectionEvents()
     }
 
     private func reportBluetoothError(_ operation: String, _ error: Error?) {
@@ -780,12 +907,14 @@ extension BudsController: CBPeripheralDelegate {
         if let error {
             reportBluetoothError("Service discovery failed for \(tag(p))", error)
             state = .discoveryFailed
+            finishControlCheck(available: false)
             return
         }
         let services = p.services ?? []
         diagnostics.recordGatt(p)
         if !services.contains(where: { $0.uuid == Self.dataPathService }) {
             state = .noControlPath
+            finishControlCheck(available: false)
             note("GATT connected; Samsung data service unavailable")
         }
         for s in services { p.discoverCharacteristics(nil, for: s) }
@@ -795,7 +924,10 @@ extension BudsController: CBPeripheralDelegate {
         guard p === peripheral, p.state == .connected, restartAfterCancellation == nil else { return }
         if let error {
             reportBluetoothError("Characteristic discovery failed for \(s.uuid.uuidString)", error)
-            if s.uuid == Self.dataPathService, rx == nil { state = .discoveryFailed }
+            if s.uuid == Self.dataPathService, rx == nil {
+                state = .discoveryFailed
+                finishControlCheck(available: false)
+            }
             return
         }
         diagnostics.recordGatt(p)
@@ -804,6 +936,11 @@ extension BudsController: CBPeripheralDelegate {
             case (Self.dataPathService, Self.dataPathRX) where
                 c.properties.contains(.write) || c.properties.contains(.writeWithoutResponse):
                 rx = c
+                if selectedAdvertisementOnly || controlCheck == .checking || controlCheck == .unavailable {
+                    rememberConnectedPeer(p)
+                    finishControlCheck(available: true)
+                    controlCheck = .idle
+                }
                 rememberIdentity(p.identifier)
                 state = .ready
                 note("Control ready")
@@ -827,6 +964,7 @@ extension BudsController: CBPeripheralDelegate {
         }
         if s.uuid == Self.dataPathService, rx == nil {
             state = .noControlPath
+            finishControlCheck(available: false)
             note("Samsung GATT service has no supported write characteristic")
         }
     }

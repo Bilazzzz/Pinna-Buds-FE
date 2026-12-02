@@ -24,6 +24,13 @@ private struct BluetoothDiagnosticsContent: View {
                 InfoRow(title: L("Bluetooth permission"), value: L(diagnostics.authorization))
                 RowDivider()
                 InfoRow(title: L("Scan"), value: L(diagnostics.scan))
+                RowDivider()
+                InfoRow(title: L("Current audio output"), value: diagnostics.bluetoothAudioOutput ?? L("No Bluetooth audio output"))
+                if buds.controlCheck != .idle {
+                    RowDivider()
+                    InfoRow(title: L("Control channel"), value: buds.controlCheck == .checking
+                            ? L("Checking Bluetooth control…") : L("No compatible control channel found"))
+                }
                 if let error = buds.lastError {
                     RowDivider()
                     InfoRow(title: L("Last error"), value: error)
