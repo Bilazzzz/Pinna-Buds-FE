@@ -303,7 +303,7 @@ final class BudsController: NSObject, ObservableObject {
         if let peer = unambiguousControlPeer(vendorPeers) { return peer }
         let cutoff = Date().addingTimeInterval(-30)
         let recent = advertisedVendorPeers.values.filter { $0.seen > cutoff }.map { $0.peer }
-        note("GATT advertisement lookup: \(recent.count) connectable Samsung vendor peer(s)")
+        note("GATT advertisement lookup: \(recent.count) Samsung vendor candidate(s)")
         if let peer = unambiguousControlPeer(recent) { return peer }
         let selected = observedPeripherals[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first
         if let peer = [peripheral, selected].compactMap({ $0 }).first(where: {
@@ -915,7 +915,8 @@ extension BudsController: CBCentralManagerDelegate {
             checkedControlPeers.remove(p.identifier)
             if peripheral == nil {
                 connect(p)
-            } else if peripheral?.state == .connecting, peripheral?.identifier != p.identifier,
+            } else if (peripheral?.state == .connecting || state == .noControlPath || state == .discoveryFailed),
+                      peripheral?.identifier != p.identifier,
                       restartAfterCancellation == nil, expiredControlCheck == nil {
                 connect(p)
             }
