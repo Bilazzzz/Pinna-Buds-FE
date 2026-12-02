@@ -31,6 +31,7 @@ private struct BluetoothDiagnosticsContent: View {
                     InfoRow(title: L("Control channel"), value: buds.controlCheck == .checking
                             ? L("Checking Bluetooth control…") : L("No compatible control channel found"))
                 }
+                if buds.model.id == "budsfe" { samsungDiagnostics }
                 if let error = buds.lastError {
                     RowDivider()
                     InfoRow(title: L("Last error"), value: error)
@@ -126,6 +127,28 @@ private struct BluetoothDiagnosticsContent: View {
             Button(L("Close"), role: .cancel) { exportError = nil }
         } message: {
             Text(exportError ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var samsungDiagnostics: some View {
+        if buds.canProbeFE {
+            RowDivider()
+            Button { buds.probeFEReply() } label: {
+                Label(L("Request Samsung version"), systemImage: "waveform")
+            }
+            .disabled(buds.feProbeResult == "Waiting for Samsung reply…")
+            .padding(12)
+        }
+        if let result = buds.feProbeResult {
+            RowDivider()
+            InfoRow(title: L("Samsung probe result"), value: L(result))
+        }
+        if let preset = buds.feReportedEqualizer {
+            RowDivider()
+            let names = EqualizerPresets.list(for: buds.model)
+            InfoRow(title: L("Equalizer reported by earbuds"),
+                    value: names.indices.contains(preset) ? names[preset].0 : String(preset))
         }
     }
 

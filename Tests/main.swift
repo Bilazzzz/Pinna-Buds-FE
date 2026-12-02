@@ -200,6 +200,21 @@ for (preset, packet) in feEqualizerFrames.enumerated() {
 }
 precondition(!feModel.has(.customEqualizer))
 
+// GalaxyBudsClient's BudsFe_rev2.bin contains the FE Extended Status reply.
+let feStatus = data("FD 31 10 61 02 06 3A 59 01 00 11 00 00 00 8F 33 00 00 4A 01 4A 01 03 00 04 65 00 01 00 10 00 00 01 01 11 03 00 00 00 00 E8 03 00 00 9D 0E 1D 00 50 00 C2 CF DD")
+var feReplies = BudsFEReplyStream()
+precondition(feReplies.receive(Data(feStatus.prefix(6))).isEmpty)
+precondition(feReplies.receive(Data(feStatus.dropFirst(6))) == [.equalizerStatus(0)])
+let eqAck = FrameCodec.encode(id: 0x42, payload: data("86 05"), response: true)
+precondition(feReplies.receive(feStatus + eqAck) == [.equalizerStatus(0), .equalizerAcknowledged(5)])
+var badStatus = feStatus
+badStatus[13] = 3 // Deliberately break the CRC.
+precondition(feReplies.receive(badStatus + feStatus) == [.equalizerStatus(0)])
+precondition(feReplies.receive(BudsCommand.equalizer(3).frame).isEmpty)
+precondition(feReplies.receive(FrameCodec.encode(id: 0x61, payload: Data(repeating: 0, count: 18))).isEmpty)
+precondition(feReplies.receive(FrameCodec.encode(id: 0x63, payload: Data(repeating: 0, count: 10), response: true)) == [.version])
+precondition(BudsCommand(0x63, [], "VERSION_INFO").frame == data("FD 03 00 63 C5 5C DD"))
+
 // Custom equalizer (0x89): [9, bands…], signed −10…+10, clamped.
 precondition(frameHex(BudsCommand.customEqualizer([1, -1, 0, 0, 0, 0, 0, 0, 14]).frame) == "FD 0D 00 89 09 01 FF 00 00 00 00 00 00 0A 45 08 DD")
 precondition(BudsCommand.equalizer(6).payload == data("06"))

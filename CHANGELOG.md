@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.6
+
+- Listens for the Samsung GATT service in system connection events while tracking an advertising-only Buds FE pair.
+- Adds a read-only version probe on the known Samsung GATT endpoint and distinguishes ATT write errors, Samsung replies and the preset reported by the earbuds.
+- Logs a published Fast Pair Message Stream PSM when available and documents the transport investigation.
+
 ## 1.11.5
 
 - Uses the six-byte Galaxy Buds FE format for the touch-and-hold noise cycle and shows its supported combinations.

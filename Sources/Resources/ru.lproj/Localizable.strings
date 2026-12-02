@@ -305,3 +305,11 @@
 "Current audio output" = "Текущий аудиовыход";
 "No Bluetooth audio output" = "Звук не выводится через Bluetooth";
 "Control channel" = "Канал управления";
+"Request Samsung version" = "Запросить версию наушников";
+"Waiting for Samsung reply…" = "Ожидание ответа наушников…";
+"Samsung reply timed out" = "Наушники не ответили вовремя";
+"Samsung version reply received" = "Получен ответ на запрос версии";
+"Samsung probe write failed" = "Не удалось записать запрос версии";
+"Samsung probe interrupted" = "Запрос прерван";
+"Samsung probe result" = "Ответ на запрос версии";
+"Equalizer reported by earbuds" = "Пресет по данным наушников";

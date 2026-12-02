@@ -65,6 +65,8 @@ final class BudsController: NSObject, ObservableObject {
     static let dataPathService = CBUUID(string: "A7A473E9-19C6-491B-AEA6-7EA92B8F043A")
     static let dataPathRX = CBUUID(string: "A7A48311-19C6-491B-AEA6-7EA92B8F043A")   // phone → buds
     static let dataPathTX = CBUUID(string: "A7A48322-19C6-491B-AEA6-7EA92B8F043A")   // buds → phone
+    private static let fastPairService = CBUUID(string: "FE2C")
+    private static let fastPairPSM = CBUUID(string: "FE2C1239-8366-4814-8EB0-01DE32100BEA")
     static let batteryService = CBUUID(string: "180F")
     static let batteryLevel = CBUUID(string: "2A19")
     static let deviceInfo = CBUUID(string: "180A")
@@ -104,6 +106,9 @@ final class BudsController: NSObject, ObservableObject {
     @Published private(set) var lastSendOK: Date?
     @Published private(set) var lastError: String?
     @Published private(set) var controlCheck: ControlCheck = .idle
+    @Published private(set) var canProbeFE = false
+    @Published private(set) var feProbeResult: String?
+    @Published private(set) var feReportedEqualizer: Int?
 
     var canControl: Bool { state == .ready }
     var showsBatteryOnly: Bool {
@@ -120,10 +125,14 @@ final class BudsController: NSObject, ObservableObject {
     private var pickerOpen = false
     private var nearbyRecords: [UUID: NearbyDevice] = [:]
     private var observedPeripherals: [UUID: CBPeripheral] = [:]
+    private var advertisedVendorPeers: [UUID: (peer: CBPeripheral, seen: Date)] = [:]
     private var nearbyManufacturerData: [UUID: Data] = [:]
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
     private var rx: CBCharacteristic?
+    private var feReplies = BudsFEReplyStream()
+    private var feNotifying = false
+    private var feProbeTimer: Timer?
     private var volumeControl: CBCharacteristic?
     private var volumeCounter: UInt8 = 0
     private var batteryRoles: [ObjectIdentifier: Int] = [:]  // 0x010D left, 0x010E right, 0x0110 case
@@ -180,6 +189,7 @@ final class BudsController: NSObject, ObservableObject {
     deinit {
         retryTimer?.invalidate()
         controlCheckTimer?.invalidate()
+        feProbeTimer?.invalidate()
         for o in observers { NotificationCenter.default.removeObserver(o) }
     }
 
@@ -192,6 +202,35 @@ final class BudsController: NSObject, ObservableObject {
             lastError = L("Earbuds are not connected")
             return false
         }
+        return writeControl(command, on: p, to: rx)
+    }
+
+    /// VERSION_INFO is a read-only Samsung protocol request on a verified endpoint.
+    func probeFEReply() {
+        guard canProbeFE, feProbeTimer == nil, let p = peripheral, p.state == .connected, let rx else { return }
+        if writeControl(.init(0x63, [], "VERSION_INFO"), on: p, to: rx) {
+            feProbeResult = "Waiting for Samsung reply…"
+            note("FE probe: waiting for VERSION_INFO (0x63) on Samsung TX")
+            feProbeTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+                self?.finishFEProbe("Samsung reply timed out")
+            }
+        } else {
+            feProbeResult = "Samsung probe write failed"
+        }
+    }
+
+    private func finishFEProbe(_ result: String) {
+        feProbeTimer?.invalidate()
+        feProbeTimer = nil
+        feProbeResult = result
+        note("FE probe: \(result)")
+    }
+
+    private func updateFEProbeAvailability() {
+        canProbeFE = model.id == "budsfe" && state == .ready && rx != nil && feNotifying
+    }
+
+    private func writeControl(_ command: BudsCommand, on p: CBPeripheral, to rx: CBCharacteristic) -> Bool {
         let frame = FrameCodec.encode(id: command.id, payload: command.payload, legacy: model.legacyFrame)
         let type: CBCharacteristicWriteType = rx.properties.contains(.write) ? .withResponse : .withoutResponse
         guard frame.count <= p.maximumWriteValueLength(for: type),
@@ -201,7 +240,7 @@ final class BudsController: NSObject, ObservableObject {
             return false
         }
         p.writeValue(frame, for: rx, type: type)
-        note("→ \(command.name) \(BudsFrame.hex(frame))")
+        note("→ \(command.name) \(BudsFrame.hex(frame)) [ATT \(type == .withResponse ? "write request" : "write command")]")
         if type == .withoutResponse { lastSendOK = Date(); lastError = nil }
         return true
     }
@@ -235,6 +274,7 @@ final class BudsController: NSObject, ObservableObject {
         controlCheck = .checking
         retryNotBefore = .distantPast
         updateScan()
+        watchConnectionEvents()
         var candidate = controlCandidate(for: id)
         if candidate == nil && !checkedControlPeers.isEmpty {
             checkedControlPeers.removeAll()
@@ -259,7 +299,12 @@ final class BudsController: NSObject, ObservableObject {
 
     private func controlCandidate(for id: UUID) -> CBPeripheral? {
         let vendorPeers = central.retrieveConnectedPeripherals(withServices: [Self.dataPathService])
+        note("GATT service lookup: \(vendorPeers.count) system-connected Samsung vendor peer(s)")
         if let peer = unambiguousControlPeer(vendorPeers) { return peer }
+        let cutoff = Date().addingTimeInterval(-30)
+        let recent = advertisedVendorPeers.values.filter { $0.seen > cutoff }.map { $0.peer }
+        note("GATT advertisement lookup: \(recent.count) connectable Samsung vendor peer(s)")
+        if let peer = unambiguousControlPeer(recent) { return peer }
         let selected = observedPeripherals[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first
         if let peer = [peripheral, selected].compactMap({ $0 }).first(where: {
             !checkedControlPeers.contains($0.identifier) && $0.state != .disconnecting
@@ -272,6 +317,7 @@ final class BudsController: NSObject, ObservableObject {
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         cancelAlternates()
         peripheral = nil; restartAfterCancellation = nil; knownID = nil; knownIDs = []
+        advertisedVendorPeers.removeAll()
         clearControlCheck()
         selectedAdvertisementOnly = false
         resetGatt()
@@ -347,7 +393,14 @@ final class BudsController: NSObject, ObservableObject {
 
     func captureDiagnostics(_ enabled: Bool) {
         diagnostics.capturing = enabled
-        if enabled { refreshNearby() }
+        if enabled {
+            refreshNearby()
+            if let p = peripheral, p.state == .connected {
+                for s in p.services ?? [] where s.uuid == Self.fastPairService {
+                    readFastPairPSM(on: p, in: s)
+                }
+            }
+        }
     }
 
     /// Refresh the picker list with devices already connected to the iPhone.
@@ -432,6 +485,12 @@ final class BudsController: NSObject, ObservableObject {
     /// iOS reports when the buds connect to the phone (e.g. audio after the
     /// case is opened); that is the moment to bring up our LE link too.
     private func watchConnectionEvents() {
+        guard central.state == .poweredOn else { return }
+        if model.id == "budsfe" && selectedAdvertisementOnly {
+            // The system's GATT/BR-EDR identity can differ from the LE broadcaster.
+            central.registerForConnectionEvents(options: [.serviceUUIDs: [Self.dataPathService]])
+            return
+        }
         let ids = Array(knownIDs.union(knownID.map { [$0] } ?? []))
         guard !ids.isEmpty else { return }
         central.registerForConnectionEvents(options: [.peripheralUUIDs: ids])
@@ -633,6 +692,11 @@ final class BudsController: NSObject, ObservableObject {
 
     private func resetGatt() {
         rx = nil; volumeControl = nil; volume = nil; muted = false; volumeCounter = 0
+        if feProbeTimer != nil { finishFEProbe("Samsung probe interrupted") }
+        feReplies = BudsFEReplyStream()
+        feNotifying = false
+        updateFEProbeAvailability()
+        feReportedEqualizer = nil
         batteryRoles.removeAll()
         merge.clear(.gatt)
         firmware = nil
@@ -756,6 +820,7 @@ extension BudsController: CBCentralManagerDelegate {
             nearbyRecords.removeAll()
             nearbyManufacturerData.removeAll()
             observedPeripherals.removeAll()
+            advertisedVendorPeers.removeAll()
             nearby = []
             resetGatt()
             publishBattery()
@@ -783,7 +848,14 @@ extension BudsController: CBCentralManagerDelegate {
             // but the same name; the other earbud advertises the Samsung data
             // path in its service data (measured: [8E49] next to [9FD1]).
             let serviceData = (a[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data]) ?? [:]
-            if serviceData[Self.dataPathService] != nil, !knownIDs.contains(p.identifier),
+            let advertisedServices = (a[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []
+            let offersVendorService = serviceData[Self.dataPathService] != nil || advertisedServices.contains(Self.dataPathService)
+            if offersVendorService, model.id == "budsfe" {
+                let now = Date()
+                advertisedVendorPeers = advertisedVendorPeers.filter { now.timeIntervalSince($0.value.seen) < 30 }
+                advertisedVendorPeers[p.identifier] = (p, now)
+            }
+            if model.id != "budsfe", serviceData[Self.dataPathService] != nil, !knownIDs.contains(p.identifier),
                let ours = deviceName, localName == ours || p.name == ours {
                 note("Found the other earbud \(tag(p))")
                 rememberIdentity(p.identifier)
@@ -834,10 +906,24 @@ extension BudsController: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, connectionEventDidOccur event: CBConnectionEvent, for p: CBPeripheral) {
         // iOS also reports our own LE link here, so this must never cancel
         // anything; it only starts a connect when none is pending.
-        guard event == .peerConnected, p.identifier == knownID || knownIDs.contains(p.identifier), peripheral == nil else { return }
-        checkedControlPeers.remove(p.identifier)
-        note("Earbuds connected to the phone")
-        connect(p)
+        guard event == .peerConnected else { return }
+        if model.id == "budsfe" && selectedAdvertisementOnly {
+            note("System connection event for Samsung GATT: \(tag(p))")
+            let connected = central.retrieveConnectedPeripherals(withServices: [Self.dataPathService])
+            let wasSelected = p.identifier == knownID || knownIDs.contains(p.identifier)
+            guard wasSelected || unambiguousControlPeer(connected)?.identifier == p.identifier else { return }
+            checkedControlPeers.remove(p.identifier)
+            if peripheral == nil {
+                connect(p)
+            } else if peripheral?.state == .connecting, peripheral?.identifier != p.identifier,
+                      restartAfterCancellation == nil, expiredControlCheck == nil {
+                connect(p)
+            }
+        } else if peripheral == nil, p.identifier == knownID || knownIDs.contains(p.identifier) {
+            checkedControlPeers.remove(p.identifier)
+            note("Earbuds connected to the phone")
+            connect(p)
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
@@ -915,6 +1001,16 @@ extension BudsController: CBCentralManagerDelegate {
         lastError = text
         note("✕ \(text)")
     }
+
+    /// This characteristic describes Google's Message Stream. Reading it is
+    /// diagnostic evidence about the device on the current GATT link.
+    private func readFastPairPSM(on p: CBPeripheral, in s: CBService) {
+        guard diagnostics.capturing, model.id == "budsfe",
+              let c = s.characteristics?.first(where: { $0.uuid == Self.fastPairPSM && $0.properties.contains(.read) })
+        else { return }
+        note("Fast Pair L2CAP PSM characteristic found; reading its published value")
+        p.readValue(for: c)
+    }
 }
 
 // MARK: - CBPeripheralDelegate
@@ -949,6 +1045,7 @@ extension BudsController: CBPeripheralDelegate {
             return
         }
         diagnostics.recordGatt(p)
+        if s.uuid == Self.fastPairService { readFastPairPSM(on: p, in: s) }
         for c in s.characteristics ?? [] {
             switch (s.uuid, c.uuid) {
             case (Self.dataPathService, Self.dataPathRX) where
@@ -961,7 +1058,8 @@ extension BudsController: CBPeripheralDelegate {
                 }
                 rememberIdentity(p.identifier)
                 state = .ready
-                note("Control ready")
+                updateFEProbeAvailability()
+                note("Samsung GATT write characteristic found; firmware reply not yet verified")
                 updateScan()
             case (Self.dataPathService, Self.dataPathTX):
                 subscribe(to: c, on: p)
@@ -996,6 +1094,11 @@ extension BudsController: CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         guard p === peripheral, p.state == .connected, restartAfterCancellation == nil else { return }
         if let error { reportBluetoothError("Subscription failed for \(c.uuid.uuidString)", error) }
+        if c.uuid == Self.dataPathTX && c.service?.uuid == Self.dataPathService {
+            feNotifying = error == nil && c.isNotifying
+            updateFEProbeAvailability()
+            if feNotifying { note("Samsung GATT notifications subscribed") }
+        }
     }
 
     func peripheral(_ p: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
@@ -1032,6 +1135,20 @@ extension BudsController: CBPeripheralDelegate {
             note("← \(c.uuid.uuidString) \(BudsFrame.hex(data))")
         }
         switch c.uuid {
+        case Self.fastPairPSM where c.service?.uuid == Self.fastPairService:
+            note("Fast Pair Message Stream PSM data: \(BudsFrame.hex(data))")
+        case Self.dataPathTX where c.service?.uuid == Self.dataPathService && model.id == "budsfe":
+            for reply in feReplies.receive(data) {
+                switch reply {
+                case .version:
+                    if feProbeTimer != nil { finishFEProbe("Samsung version reply received") }
+                case .equalizerAcknowledged(let preset):
+                    note("Samsung EQ acknowledgement: \(preset)")
+                case .equalizerStatus(let preset):
+                    feReportedEqualizer = preset
+                    note("Buds FE reported EQ preset: \(preset)")
+                }
+            }
         case Self.batteryLevel:
             if let role = batteryRoles[ObjectIdentifier(c)], let v = data.first {
                 merge.set(.gatt, role, Int(v))
@@ -1043,6 +1160,7 @@ extension BudsController: CBPeripheralDelegate {
             UserDefaults.standard.set(text, forKey: "pinna.model")
             let detected = BudsModel.detect(modelNumber: text, name: deviceName)
             if detected != .unknown { model = detected }
+            updateFEProbeAvailability()
             note("Model \(text) → \(model.name)")
         case Self.firmware:
             firmware = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .controlCharacters.union(.whitespaces))
@@ -1066,11 +1184,17 @@ extension BudsController: CBPeripheralDelegate {
         }
         guard c === rx else { return }
         if let e = error {
-            lastError = e.localizedDescription
-            note("✕ write failed: \(e.localizedDescription)")
+            let att = e as NSError
+            let securityCodes = [CBATTError.Code.insufficientAuthentication.rawValue,
+                                 CBATTError.Code.insufficientAuthorization.rawValue,
+                                 CBATTError.Code.insufficientEncryption.rawValue,
+                                 CBATTError.Code.insufficientEncryptionKeySize.rawValue]
+            let securityRejected = att.domain == CBATTErrorDomain && securityCodes.contains(att.code)
+            reportBluetoothError(securityRejected ? "Samsung ATT security rejected the write" : "Samsung ATT write rejected", e)
         } else {
             lastSendOK = Date()
             lastError = nil
+            if model.id == "budsfe" { note("Samsung ATT write accepted") }
         }
     }
 }
