@@ -58,6 +58,25 @@ enum AdvertisementDecoder {
     /// observed 26-byte length. A shortened scan response still starts here.
     static let canonicalBlockOffset = 26
 
+    static func manufacturerID(_ data: Data?) -> UInt16? {
+        guard let data, data.count >= 2 else { return nil }
+        return UInt16(data[data.startIndex]) | (UInt16(data[data.startIndex + 1]) << 8)
+    }
+
+    /// Easy Setup model IDs also identify unnamed or renamed peripherals.
+    /// The Samsung company ID alone is shared by many other products.
+    static func identity(localName: String?, peripheralName: String?, manufacturer: Data?)
+        -> (model: BudsModel, manufacturerID: UInt16?, likelyBuds: Bool) {
+        let company = manufacturerID(manufacturer)
+        let color = manufacturer.flatMap(modelColorID)
+        let advertisedModel = color.map { BudsModel.detect(colorID: $0) } ?? .unknown
+        let names = [localName, peripheralName]
+        let namedModel = names.map { BudsModel.detect(modelNumber: nil, name: $0) }.first { $0 != .unknown }
+        return (advertisedModel != .unknown ? advertisedModel : namedModel ?? .unknown,
+                company,
+                manufacturer.map(isBudsFrame) == true || names.contains(where: BudsModel.looksLikeBuds))
+    }
+
     /// Samsung manufacturer data with the Buds Easy Setup header, regardless of
     /// whether this particular frame still contains battery bytes.
     /// Samsung model+colour id carried in the Easy Setup advertisement

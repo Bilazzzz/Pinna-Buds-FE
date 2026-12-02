@@ -1,167 +1,49 @@
-<p align="center">
-  <img src="Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="128" alt="Pinna app icon">
-</p>
+# Pinna Buds FE
 
-<h1 align="center">Pinna</h1>
+Форк Pinna для iPhone с расширенным обнаружением Samsung Galaxy Buds FE (SM-R400) и отдельным экраном Bluetooth Diagnostics. Требуется iOS 16 или новее. Основной интерфейс, виджеты и управление поддерживаемыми моделями унаследованы из оригинальной Pinna.
 
-<p align="center">
-  Control your Samsung Galaxy Buds from iPhone — noise cancelling, ambient sound, equalizer, gestures and more.<br>
-  Native SwiftUI, Liquid Glass design, no account, no network, no tracking.
-</p>
+[Скачать Pinna.ipa](https://github.com/Bilazzzz/Pinna-Buds-FE/releases/latest/download/Pinna.ipa) · [Релизы](https://github.com/Bilazzzz/Pinna-Buds-FE/releases) · [GitHub Actions](https://github.com/Bilazzzz/Pinna-Buds-FE/actions/workflows/build.yml)
 
-<p align="center">
-  <a href="https://github.com/ZASAonSK/Pinna/actions/workflows/build.yml"><img src="https://github.com/ZASAonSK/Pinna/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <img src="https://img.shields.io/badge/iOS-16%2B-blue" alt="iOS 16+">
-  <img src="https://img.shields.io/badge/Swift-SwiftUI-orange" alt="SwiftUI">
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
-</p>
+## Отличия от оригинальной Pinna
 
-<p align="center">
-  <img src="docs/screenshots/home.jpeg" width="18%" alt="Home: battery, volume and noise control">&nbsp;
-  <img src="docs/screenshots/sound.jpeg" width="18%" alt="Sound: equalizer and balance">&nbsp;
-  <img src="docs/screenshots/gestures.jpeg" width="18%" alt="Gestures and lights">&nbsp;
-  <img src="docs/screenshots/more.jpeg" width="18%" alt="More features">&nbsp;
-  <img src="docs/screenshots/widgets.png" width="18%" alt="Home Screen widgets">
-</p>
-<p align="center"><sub>Home · Sound · Gestures &amp; lights · More features · Widgets</sub></p>
-
-> **Unofficial project.** Not affiliated with, endorsed by or sponsored by Samsung. *Samsung* and *Galaxy Buds* are trademarks of Samsung Electronics.
-
-## Features
-
-- **Noise control** — Off, ANC, Ambient and Adaptive, plus ANC strength and ambient volume (5 steps on Buds3 Pro).
-- **Sound** — 6 equalizer presets plus a 9-band custom equalizer, left/right balance, ambient sound during calls, game mode.
-- **Gestures & lights** — turn individual pinch gestures on or off, choose touch-and-hold actions and the light style.
-- **More** — voice detect, ANC with one earbud, in-ear detection for media and calls, seamless switching, neck stretch reminder, Find My Earbuds.
-- **Widgets** — battery on the Home Screen and Lock Screen, noise-control buttons, and a combined battery + noise widget.
-- **Control Center (iOS 18)** — a Noise cancelling toggle with live state plus Ambient, Off and Adaptive buttons.
-- **Action button, Siri & Shortcuts** — "Toggle noise cancelling" and "Set noise control" actions that work without opening the app.
-- **Editable Home screen** — reorder, hide and add cards (battery, volume, noise control, equalizer, quick toggles).
-- **Battery history and time left** — a 24-hour and 7-day chart, and an estimate of how long the earbuds will last that learns from how you use them.
-- **Live battery** for the left and right earbud and the case, as a Live Activity on the Lock Screen and in the Dynamic Island, plus a low battery alert (both optional).
-- **Live volume** — changes when you swipe on an earbud, and can be set from the app.
-- **Finds your earbuds automatically**, even if you renamed them.
-- **Liquid Glass** interface on iOS 26, frosted-material fallback on iOS 16–18.
-- **11 languages**, following your phone's language: English, Slovak, Czech, German, Spanish, French, Italian, Polish, Portuguese, Korean, Japanese.
-
-## How it works
-
-Galaxy Buds expose a Bluetooth LE data channel next to their regular Bluetooth audio connection. Pinna writes the same settings messages to it that Samsung's own app sends, and the earbuds apply them. Battery and volume come from standard Bluetooth LE services.
-
-| What | Source | Direction |
+| Область | Оригинальная Pinna 1.11.0 | Этот форк |
 | --- | --- | --- |
-| Settings (noise mode, EQ, gestures…) | Samsung data channel | iPhone → earbuds |
-| Battery (L / R / case) | Samsung broadcast + Battery Service | earbuds → iPhone, live |
-| Volume | LE Audio Volume Control Service | both ways, live |
-| Model and firmware | Device Information Service | earbuds → iPhone |
+| Список устройств | Перед добавлением в список проверял наличие имени и признак connectable | Показывает также безымянные и неконнектируемые объявления, различает false и отсутствующий флаг |
+| Распознавание FE | Модель определялась по имени, номеру модели или через отдельный путь декодирования батареи | Связывает имя и Samsung Easy Setup с конкретной строкой в списке. Компания Samsung имеет ID `0x0075`, FE Graphite и White — ID `0x014A` и `0x014B` |
+| Сканирование и подключение | Периодическое обновление списка повторно запускало скан | Нефильтрованный скан в активном приложении работает непрерывно. В фоне используются UUID. Выбранный BLE-объект удерживается, а повторное подключение ждёт завершения отмены |
+| Диагностика | Лог и мастер тестирования функций | Отдельный экран с состоянием Core Bluetooth, разрешениями, объявлениями, GATT, входящими и исходящими данными, ошибками и экспортом в TXT |
+| Сборка | Релизы и обновление каталога SideStore автора | GitHub Actions проверяет упакованный iOS arm64 IPA и публикует его в Artifacts и Releases форка |
 
-**What it can't do:** the earbuds report their current noise mode, in-ear state and settings only over Bluetooth Classic (RFCOMM), which iOS keeps closed to third-party apps. Over Bluetooth LE they stay silent even with notifications enabled, so Pinna shows the values you last set in the app. Details in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Идентификаторы цвета опубликованы в исходниках [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient/blob/da9da2783f865b97c560e78c5153bc0228c72674/GalaxyBudsClient/Model/Constants.cs#L281-L286).
 
-## Supported devices
+## Что можно проверить на Buds FE
 
-| Device | Status |
-| --- | --- |
-| Galaxy Buds3 Pro (SM-R630) | **Verified** on real hardware |
-| Galaxy Buds, Buds+, Buds Live, Buds Pro, Buds2, Buds2 Pro, Buds FE, Buds Core, Buds3, Buds3 FE, Buds4, Buds4 Pro | Experimental — same messages as Samsung's app, untested. Reports welcome |
+На экране **Choose earbuds** устройство может появиться как **Buds FE**, **Galaxy Buds FE** или под вашим именем. Статус **Advertising only** означает, что приложение получило объявление и может читать распознанную телеметрию выбранных наушников. Если Core Bluetooth установит GATT-соединение, Pinna узнает, какие сервисы и характеристики доступны. Проценты заряда зависят от полей, которые наушники передают. Для предоставленного образца тест декодера ожидает 100%/100% у наушников и 78% у кейса.
 
-Have an experimental model? Run **Device → Diagnostics → Test earbuds** and send the results.
+Для DSP-пресетов, ANC, прозрачности и сенсоров Pinna требует записываемую характеристику `A7A48311` в Samsung GATT-сервисе `A7A473E9`. Полные UUID описаны в [протоколе Pinna](docs/PROTOCOL.md). Наличие этого канала и применение команд на FE ещё требуется проверить на физическом экземпляре.
 
-Whether a model exposes the Bluetooth LE data channel can only be confirmed on real hardware; the app detects it after connecting and shows battery only if it is missing.
+GalaxyBudsClient и BudBuddy подтверждают управление FE через Samsung SPP поверх Bluetooth Classic RFCOMM. Core Bluetooth на iOS поддерживает GATT, включая GATT поверх Bluetooth Classic, и не предоставляет обычный RFCOMM-сокет приложению. SideStore просто переподписывает IPA. External Accessory потребовал бы поддерживаемый MFi-протокол устройства. Для изменений DSP через подтверждённый RFCOMM-путь можно использовать GalaxyBudsClient на компьютере или Galaxy Wearable на Android. [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient/blob/da9da2783f865b97c560e78c5153bc0228c72674/GalaxyBudsClient/Model/Specifications/BudsFeDeviceSpec.cs#L43-L47) · [BudBuddy](https://github.com/BenEgeDeniz/BudBuddy/blob/6c7fac6524fc3047bb46c5e10dfccff974ffb1db/app/src/main/java/com/benegedeniz/budsdynamiceq/bluetooth/BudsController.kt#L284-L316) · [Apple Core Bluetooth](https://developer.apple.com/videos/play/wwdc2019/901/?time=637) · [Apple External Accessory](https://developer.apple.com/documentation/externalaccessory)
 
-## Install
+## Установка и проверка
 
-There is no App Store build. Pinna is distributed as an **unsigned IPA** that you sign with your own Apple ID or developer certificate. Requires **iOS 16 or later**. The widgets live in an app extension, so with a free Apple ID sideloading uses one more App ID.
+1. Скачайте `Pinna.ipa` из Releases и импортируйте его в **My Apps → +** в SideStore. SideStore подпишет его вашим Apple ID. Расширение виджетов использует дополнительный App ID при установке с ним.
+2. Откройте **Choose earbuds → Bluetooth Diagnostics**. Этот экран также доступен через **Device**. Проверьте **Powered on**, **Allowed** и **Unfiltered foreground**. В списке устройств раскройте запись Buds FE и проверьте **Manufacturer Data** и **Connectable status**.
+3. Выберите Buds FE в списке наушников. Для **Advertising only** проверьте, заполняется ли карточка заряда. При возможности подключения проверьте **GATT services and characteristics** и найдите Samsung-сервис с **Write** или **Write without response**.
+4. При доступном управлении сравните два EQ-пресета на одном и том же фрагменте. Проверьте ANC, прозрачность, заряд и сенсоры. Запись следующего исходящего пакета в логе показывает отправку через Core Bluetooth. Применение DSP-настройки проверяется на слух или через другое приложение, которое читает состояние наушников.
+5. Для отчёта нажмите **Export log**. Файл содержит Bluetooth-идентификаторы и объявления находившихся рядом устройств. Проверьте содержимое перед публикацией.
 
-Tap a button on your iPhone. It opens the app and adds the source:
+## Сборка из исходников
 
-<table align="center">
-  <tr>
-    <td align="center" width="140">
-      <a href="https://intradeus.github.io/http-protocol-redirector?r=altstore://source?url=https://raw.githubusercontent.com/ZASAonSK/altstore-repo/main/altstore.json"><img src="https://raw.githubusercontent.com/altstoreio/AltStore/56854e66fef2eac32dad88dcbad1dc131d430e60/AltStore/Resources/Icons.xcassets/Classic/Original.appiconset/Group%2023.png" width="72" alt="Add to AltStore"><br><sub><b>Add to AltStore</b></sub></a>
-    </td>
-    <td align="center" width="140">
-      <a href="https://intradeus.github.io/http-protocol-redirector?r=sidestore://source?url=https://raw.githubusercontent.com/ZASAonSK/altstore-repo/main/altstore.json"><img src="https://raw.githubusercontent.com/SideStore/SideStore/4f3d18d98c5fbee72c80f787ceb2e8e09ded60a6/AltStore/Resources/Icons.xcassets/AppIcon.appiconset/1024.png" width="72" alt="Add to SideStore"><br><sub><b>Add to SideStore</b></sub></a>
-    </td>
-    <td align="center" width="140">
-      <a href="https://intradeus.github.io/http-protocol-redirector?r=feather://source/https://raw.githubusercontent.com/ZASAonSK/altstore-repo/main/altstore.json"><img src="https://raw.githubusercontent.com/claration/feather/d264a7641dc948630b31af4b6d7f85249a198515/Feather/Resources/Assets.xcassets/AppIcon.appiconset/feather.png" width="72" alt="Add to Feather"><br><sub><b>Add to Feather</b></sub></a>
-    </td>
-    <td align="center" width="140">
-      <a href="https://intradeus.github.io/http-protocol-redirector?r=livecontainer://source?url=https://raw.githubusercontent.com/ZASAonSK/altstore-repo/main/altstore.json"><img src="https://raw.githubusercontent.com/LiveContainer/LiveContainer/b0f53e8934df325970e9b6ff52932a43b585c424/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png" width="72" alt="Add to LiveContainer"><br><sub><b>Add to LiveContainer</b></sub></a>
-    </td>
-  </tr>
-</table>
-
-The buttons open the app through a small redirect page (`intradeus.github.io/http-protocol-redirector`), because GitHub does not allow links that start with `altstore://`. If a button does nothing, add the source by hand: copy this URL and paste it into **Sources → +** in AltStore, SideStore or Feather.
-
-```
-https://raw.githubusercontent.com/ZASAonSK/altstore-repo/main/altstore.json
-```
-
-You can also download `Pinna.ipa` from the latest [Release](../../releases/latest) and open it with Sideloadly, TrollStore or any other signing tool. Bluetooth permission is requested on first launch.
-
-## First launch
-
-1. Pair your earbuds in **Settings → Bluetooth** as usual.
-2. Open Pinna. If it does not find them on its own, it shows nearby devices — pick yours (renamed earbuds are listed too).
-3. Next time it connects automatically.
-
-## Privacy
-
-- No network requests, analytics or third-party SDKs.
-- Stored locally on your device: the identifier of the selected earbuds, the settings you last sent and 14 days of battery history. **Device → Forget earbuds**, **Diagnostics → Clear saved settings** and **Battery history → Clear history** delete them.
-- Background Bluetooth is used only to keep the link to your earbuds, so the controls are ready when you open the app.
-- The diagnostics log stays on your device unless you share it.
-
-## Build from source
-
-Requirements: macOS with Xcode 26 (older Xcode also builds; the Liquid Glass code is compiled only with Swift 6.2+) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+GitHub Actions использует macOS и Xcode 26.6. Цель сборки — физическое устройство iOS arm64. Сертификат Apple Developer и provisioning profile для сборки не нужны. Сборка добавляет ad hoc метаданные App Group для последующей переподписи SideStore.
 
 ```sh
+swiftc Sources/Protocol/*.swift Sources/App/Localization.swift Tests/main.swift -o /tmp/pinna-tests
+/tmp/pinna-tests
 xcodegen generate
-xcodebuild -project Pinna.xcodeproj -scheme Pinna \
-  -configuration Release -destination 'generic/platform=iOS' \
-  CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project Pinna.xcodeproj -scheme Pinna -configuration Release \
+  -destination 'generic/platform=iOS' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
 ```
 
-Run the protocol, model and decoder tests anywhere Swift runs (they only need Foundation):
+## Авторы
 
-```sh
-swiftc Sources/Protocol/*.swift Sources/App/Localization.swift Tests/main.swift -o /tmp/pinna-tests && /tmp/pinna-tests
-```
-
-The app icon is generated without third-party libraries: `python3 tools/make_icon.py Assets.xcassets/AppIcon.appiconset/icon-1024.png`.
-
-## Releasing
-
-Releases are fully automatic. Push to `main` and GitHub Actions tests, builds the IPA, creates the tag and the Release, and adds the new version to the source repository [ZASAonSK/altstore-repo](https://github.com/ZASAonSK/altstore-repo).
-
-- **New version:** change `MARKETING_VERSION` in `project.yml` (and add a `## <version>` section to `CHANGELOG.md`, which becomes the release notes) → release `v1.1.0`.
-- **Code change without a version bump:** the revision is numbered automatically → `v1.0.0.1`, `v1.0.0.2`, … so AltStore, SideStore and Feather still offer the update.
-- Changes that only touch `*.md`, `docs/`, `LICENSE` or `.gitignore` do not release anything.
-
-## Project layout
-
-| Path | Purpose |
-| --- | --- |
-| `Sources/Protocol/` | Frame encoding, settings messages, model profiles, broadcast decoder (pure Foundation) |
-| `Sources/Bluetooth/BudsController.swift` | CoreBluetooth: finding and connecting the earbuds, battery, volume, sending settings |
-| `Sources/Bluetooth/SettingsStore.swift` | Last values sent, per model |
-| `Sources/UI/` | Home screen, settings screens, device picker, onboarding, Liquid Glass theme |
-| `Sources/Resources/*.lproj` | Translations |
-| `Tests/main.swift` | Protocol, model and decoder checks |
-| `docs/PROTOCOL.md` | What the earbuds accept and report over Bluetooth LE |
-
-## Translations
-
-UI text goes through `L("English text")`; the English text is the key, so a missing translation falls back to English. To add or fix a language, edit `Sources/Resources/<lang>.lproj/Localizable.strings` (and `InfoPlist.strings` for the Bluetooth permission text). Slovak is native; the other translations were written without native-speaker review, so corrections are very welcome. CI checks that every language has the same keys and placeholders.
-
-## License
-
-[MIT](LICENSE)
-
-## Acknowledgements
-
-- [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient) by timschneeb and [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) — reference for the Galaxy Buds message protocol.
-- [SamsungGalaxyBuds2Pro](https://github.com/msrk0320/SamsungGalaxyBuds2Pro) by msrk0320 — showed that settings can be written over the Bluetooth LE data channel.
-
-Pinna contains no code from these projects.
+Оригинальная [Pinna](https://github.com/ZASAonSK/Pinna) создана ZASAonSK. В анализе, исправлении и подготовке сборки этого форка участвовал **Sol 6.2 (OpenAI Codex)**. Исходная лицензия — [MIT](LICENSE).

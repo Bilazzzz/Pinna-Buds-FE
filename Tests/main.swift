@@ -3,6 +3,18 @@ import Foundation
 func data(_ s: String) -> Data { Data(s.split(separator: " ").map { UInt8($0, radix: 16)! }) }
 func hex(_ d: Data) -> String { d.map { String(format: "%02X", $0) }.joined(separator: " ") }
 
+// nRF Connect displays the company identifier separately from the payload.
+let feFrame = data("75 00 42 09 81 02 14 15 03 21 01 09 52 17 01 4B 05 3C 8B 49 00 00 00 00 FA 00 00 B2 7E AA A5 4D 00 4E 64 64 00 01 44")
+let feIdentity = AdvertisementDecoder.identity(localName: nil, peripheralName: nil, manufacturer: feFrame)
+precondition(feIdentity.model.id == "budsfe" && feIdentity.manufacturerID == 0x0075 && feIdentity.likelyBuds)
+precondition(AdvertisementDecoder.identity(localName: "My earbuds", peripheralName: "Galaxy Buds FE", manufacturer: nil).model.id == "budsfe")
+precondition(AdvertisementDecoder.identity(localName: "Buds FE", peripheralName: nil, manufacturer: nil).model.id == "budsfe")
+precondition(AdvertisementDecoder.identity(localName: nil, peripheralName: nil, manufacturer: data("75 00 01 02")).likelyBuds == false)
+precondition(BudsModel.detect(modelNumber: "SM-R400N").id == "budsfe")
+precondition(AdvertisementDecoder.modelColorID(feFrame) == 0x014B)
+let feBattery = AdvertisementDecoder.decode(feFrame)
+precondition(feBattery?.caseLevel == 78 && feBattery?.a == 100 && feBattery?.b == 100)
+
 // Real 39-byte merged advertisement + scan response from the inspected Buds3 Pro.
 let frame = data("75 00 42 09 81 02 14 15 03 21 01 08 A2 0C 01 54 06 3C 00 00 00 00 00 00 00 00 00 5A 1E 77 C3 08 00 2C 58 58 00 03 14")
 let token = data("5A 1E 77 C3 08 00")

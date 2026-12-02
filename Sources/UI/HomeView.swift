@@ -143,6 +143,7 @@ private struct HeaderView: View {
         case .ready: return buds.model == .unknown ? L("Connected") : buds.model.name
         case .connecting: return L("Connecting…")
         case .searching: return L("Looking for earbuds…")
+        case .advertisingOnly: return L("Advertising only")
         case .noControlPath: return L("Battery only")
         case .bluetoothOff: return L("Bluetooth is off")
         case .unauthorized: return L("No Bluetooth access")
@@ -158,7 +159,7 @@ struct StatusDot: View {
         switch state {
         case .ready: return .green
         case .connecting, .searching: return .orange
-        case .noControlPath: return .yellow
+        case .advertisingOnly, .noControlPath: return .yellow
         case .bluetoothOff, .unauthorized: return .red
         }
     }
@@ -207,6 +208,7 @@ private struct ConnectionBanner: View {
         switch buds.state {
         case .bluetoothOff: return L("Turn on Bluetooth")
         case .unauthorized: return L("Allow Bluetooth")
+        case .advertisingOnly: return L("Earbuds detected")
         case .noControlPath: return L("This model can't be controlled")
         case .connecting: return L("Connecting")
         default: return L("Earbuds are not connected")
@@ -215,7 +217,7 @@ private struct ConnectionBanner: View {
     private var symbol: String {
         switch buds.state {
         case .bluetoothOff, .unauthorized: return "antenna.radiowaves.left.and.right.slash"
-        case .noControlPath: return "exclamationmark.triangle"
+        case .advertisingOnly, .noControlPath: return "exclamationmark.triangle"
         default: return "earbuds"
         }
     }
@@ -223,7 +225,8 @@ private struct ConnectionBanner: View {
         switch buds.state {
         case .bluetoothOff: return L("Pinna needs Bluetooth to find your earbuds.")
         case .unauthorized: return L("Allow Bluetooth in Settings → Pinna.")
-        case .noControlPath: return L("This device has no Samsung data channel. If these aren't your earbuds, choose others.")
+        case .advertisingOnly: return L("Bluetooth advertisements are available. GATT controls require a connection.")
+        case .noControlPath: return L("This Bluetooth connection has no available Samsung control channel.")
         case .connecting: return L("One moment… If it takes long, open the case or put the earbuds in your ears.") + "\n" + L("Still not connecting? Put the earbuds in pairing mode – Pinna connects right away.")
         default: return L("Keep your earbuds near the phone (case open or in your ears) and pick them from the list. Next time Pinna connects on its own.")
         }

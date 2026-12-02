@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Lets the user pick their buds from nearby connectable devices. Buds are
+/// Lets the user pick their buds from nearby Bluetooth devices. Buds are
 /// shown first; renamed buds still appear in the list.
 struct DevicePickerView: View {
     @EnvironmentObject private var buds: BudsController
@@ -30,8 +30,8 @@ struct DevicePickerView: View {
                         let list = devices
                         if list.isEmpty {
                             HStack(spacing: 12) {
-                                ProgressView()
-                                Text(L("Looking for nearby devices…")).foregroundStyle(.secondary)
+                                if buds.state != .bluetoothOff && buds.state != .unauthorized { ProgressView() }
+                                Text(emptyText).foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(24)
@@ -41,6 +41,7 @@ struct DevicePickerView: View {
                                 ForEach(list) { device in
                                     Button { pick(device) } label: { DeviceRow(device: device, current: device.id == currentID) }
                                         .buttonStyle(.plain)
+                                        .disabled(device.connectable == false && !device.connectedToPhone && !device.likelyBuds)
                                     if device.id != list.last?.id { Divider().padding(.leading, 62) }
                                 }
                             }
@@ -51,6 +52,11 @@ struct DevicePickerView: View {
                             .tint(Palette.accent)
                             .padding(16)
                             .glassCard(cornerRadius: 20)
+
+                        NavigationLink { BluetoothDiagnosticsView() } label: {
+                            Label(L("Bluetooth Diagnostics"), systemImage: "stethoscope")
+                        }
+                        .glassButton()
                     }
                     .padding(18)
                 }
@@ -60,18 +66,26 @@ struct DevicePickerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } }
             }
-            .onAppear { buds.trackNearby = true; buds.refreshNearby() }
-            .onDisappear { buds.trackNearby = false }
             .task {
+                buds.trackPicker(true)
+                defer { buds.trackPicker(false) }
                 while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    do { try await Task.sleep(nanoseconds: 1_000_000_000) }
+                    catch { break }
                     buds.refreshNearby()
                 }
             }
         }
     }
 
-    private var currentID: UUID? { buds.state == .ready || buds.state == .connecting ? buds.currentDeviceID : nil }
+    private var currentID: UUID? { buds.currentDeviceID }
+    private var emptyText: String {
+        switch buds.state {
+        case .unauthorized: return L("Allow Bluetooth in Settings → Pinna.")
+        case .bluetoothOff: return L("Bluetooth is unavailable. See Bluetooth Diagnostics.")
+        default: return L("Looking for nearby devices…")
+        }
+    }
 
     private var devices: [NearbyDevice] {
         let recent = buds.nearby.filter { Date().timeIntervalSince($0.lastSeen) < 30 || $0.connectedToPhone }
@@ -79,8 +93,8 @@ struct DevicePickerView: View {
     }
 
     private func pick(_ device: NearbyDevice) {
+        guard buds.selectNearbyDevice(device.id) else { return }
         Haptics.tap()
-        buds.connect(to: device.id)
         dismiss()
     }
 }
@@ -114,8 +128,8 @@ private struct DeviceRow: View {
 
     private var detail: String {
         if device.connectedToPhone { return L("Connected to iPhone") }
-        let model = BudsModel.detect(modelNumber: nil, name: device.name)
-        return model == .unknown ? (device.likelyBuds ? L("Earbuds") : L("Nearby device")) : model.name
+        let type = device.model == .unknown ? (device.likelyBuds ? L("Earbuds") : L("Nearby device")) : device.model.name
+        return device.connectable == false ? "\(type) · \(L("Advertising only"))" : type
     }
 }
 

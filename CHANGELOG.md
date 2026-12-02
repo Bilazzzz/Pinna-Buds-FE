@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.1
+
+- Galaxy Buds FE (SM-R400) can be identified from their BLE name or Samsung Easy Setup advertisement, even when the advertisement offers no incoming GATT connection.
+- Added Bluetooth Diagnostics with an unfiltered foreground scan, advertisements, GATT properties, packet and error logs, and text-file export.
+- An observed Buds FE can report battery without a control connection. EQ presets, noise modes and touch controls require the Samsung GATT write endpoint and still need physical verification on FE.
+- Fork releases package and verify the iOS arm64 IPA for SideStore.
+
 ## 1.11.0
 
 - **Test earbuds** under *Device → Diagnostics*: try every feature of your model, mark what works and send the results to GitHub. Models confirmed this way can be marked as verified.

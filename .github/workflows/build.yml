@@ -11,13 +11,19 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    # Xcode 26 on macos-26 provides the Liquid Glass SDK.
     runs-on: macos-26
     timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # tags are needed to number revisions
+      - name: Check Xcode and the iOS SDK
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - name: Work out the version
         run: |
           set -euo pipefail
@@ -68,29 +74,22 @@ jobs:
       - name: Build unsigned IPA
         run: |
           set -euo pipefail
-          xcodebuild -version
-          xcodebuild -project Pinna.xcodeproj -scheme Pinna -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO MARKETING_VERSION="$LABEL" CURRENT_PROJECT_VERSION="$BUILD" build 2>&1 | tee build.log
-          # The generated Info.plist must keep background Bluetooth and the usual keys.
-          PLIST=build/Build/Products/Release-iphoneos/Pinna.app/Info.plist
-          plutil -p "$PLIST" | grep -E 'UIBackgroundModes|bluetooth-central|NSBluetoothAlwaysUsageDescription|CFBundleDisplayName' || true
-          plutil -extract UIBackgroundModes json -o - "$PLIST" | grep -q bluetooth-central
-          plutil -extract NSBluetoothAlwaysUsageDescription raw -o - "$PLIST" > /dev/null
-          [ "$(plutil -extract CFBundleDisplayName raw -o - "$PLIST")" = "Pinna" ]
-          rm -rf Payload
+          xcodebuild -project Pinna.xcodeproj -scheme Pinna -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION="$LABEL" CURRENT_PROJECT_VERSION="$BUILD" build 2>&1 | tee build.log
           mkdir -p Payload artifact
           cp -R build/Build/Products/Release-iphoneos/Pinna.app Payload/
-          # Widgets extension must be embedded.
-          APPEX=Payload/Pinna.app/PlugIns/PinnaWidgets.appex
-          test -x "$APPEX/PinnaWidgets"
-          plutil -extract NSExtension.NSExtensionPointIdentifier raw -o - "$APPEX/Info.plist" | grep -q widgetkit-extension
-          # Unsigned builds carry no entitlements; embed the App Group with a fake
-          # signature so AltStore / SideStore / Feather keep it when they re-sign.
+          # Preserve the App Group for SideStore's signing step without an Apple certificate or profile.
           command -v ldid || brew install ldid
-          ldid -SPinna.entitlements "$APPEX/PinnaWidgets"
           ldid -SPinna.entitlements Payload/Pinna.app/Pinna
-          ldid -e Payload/Pinna.app/Pinna | grep -q group.io.github.zasaonsk.pinna
-          ldid -e "$APPEX/PinnaWidgets" | grep -q group.io.github.zasaonsk.pinna
+          ldid -SPinna.entitlements Payload/Pinna.app/PlugIns/PinnaWidgets.appex/PinnaWidgets
           zip -qry artifact/Pinna.ipa Payload
+      - name: Verify the packaged IPA
+        run: |
+          set -euo pipefail
+          python3 tools/verify_ipa.py artifact/Pinna.ipa "$LABEL" "$BUILD"
+          printf 'SHA-256 `%s`\n' "$(shasum -a 256 artifact/Pinna.ipa | awk '{print $1}')" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: Pinna-${{ env.LABEL }}-ipa
@@ -110,7 +109,7 @@ jobs:
           fi
           gh release create "$TAG" artifact/Pinna.ipa --target "$GITHUB_SHA" --title "Pinna $LABEL" "${NOTES_ARGS[@]}"
       - name: Update the AltStore source
-        if: github.ref == 'refs/heads/main'
+        if: github.repository == 'ZASAonSK/Pinna' && github.ref == 'refs/heads/main'
         env:
           SOURCE_KEY: ${{ secrets.ALTSTORE_REPO_KEY }}
         run: |

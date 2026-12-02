@@ -51,6 +51,17 @@ struct DeviceView: View {
             }
             .buttonStyle(.plain)
 
+            NavigationLink { BluetoothDiagnosticsView() } label: {
+                HStack {
+                    Label(L("Bluetooth Diagnostics"), systemImage: "antenna.radiowaves.left.and.right")
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                }
+                .padding(16)
+                .glassCard(cornerRadius: 22, interactive: true)
+            }
+            .buttonStyle(.plain)
+
             NavigationLink { AboutView() } label: {
                 HStack {
                     Label(L("About %@", AppInfo.name), systemImage: "info.circle")
@@ -174,6 +185,7 @@ struct DiagnosticsView: View {
         case .ready: return L("Connected")
         case .connecting: return L("Connecting")
         case .searching: return L("Searching")
+        case .advertisingOnly: return L("Advertising only")
         case .noControlPath: return L("No control")
         case .bluetoothOff: return L("Bluetooth off")
         case .unauthorized: return L("Not allowed")
