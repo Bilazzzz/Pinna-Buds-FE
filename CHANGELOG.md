@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.4
+
+- Clears pending control attempts after a timeout and checks another eligible GATT peer on a retry.
+- Includes Russian localisation, the battery-only screen, and the iPhone 15 hardware test report.
+
 ## 1.11.3
 
 - Adds Russian localisation for the app, widgets, Shortcuts action labels, and the Bluetooth permission prompt.

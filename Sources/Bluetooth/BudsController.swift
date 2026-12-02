@@ -226,18 +226,20 @@ final class BudsController: NSObject, ObservableObject {
         else { resume() }
     }
 
-    /// Try the system's GATT handles for this pair before the advertised handle.
-    /// The latter may be usable over Classic GATT even if its LE event is passive.
+    /// Prefer an endpoint for the selected buds that iOS already knows has
+    /// Samsung GATT. A passive LE event may still have a usable Classic peer.
     func findControlChannel() {
         guard central.state == .poweredOn, let id = knownID, controlCheck != .checking,
-              expiredControlCheck == nil, !canControl else { return }
+              expiredControlCheck == nil, restartAfterCancellation == nil,
+              peripheral?.state != .disconnecting, !canControl else { return }
         controlCheck = .checking
-        checkedControlPeers.removeAll()
         retryNotBefore = .distantPast
         updateScan()
-        let candidate = unambiguousControlPeer(central.retrieveConnectedPeripherals(withServices: [Self.dataPathService])) ??
-            unambiguousControlPeer(central.retrieveConnectedPeripherals(withServices: Self.knownServices)) ??
-            peripheral ?? observedPeripherals[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first
+        var candidate = controlCandidate(for: id)
+        if candidate == nil && !checkedControlPeers.isEmpty {
+            checkedControlPeers.removeAll()
+            candidate = controlCandidate(for: id)
+        }
         guard let candidate else {
             note("No Core Bluetooth handle for the selected earbuds")
             finishControlCheck(available: false)
@@ -250,8 +252,19 @@ final class BudsController: NSObject, ObservableObject {
         } else if candidate === peripheral, candidate.state == .connecting {
             startControlCheckTimer(for: candidate)
         } else {
+            if candidate === peripheral { peripheral = nil }
             connect(candidate)
         }
+    }
+
+    private func controlCandidate(for id: UUID) -> CBPeripheral? {
+        let vendorPeers = central.retrieveConnectedPeripherals(withServices: [Self.dataPathService])
+        if let peer = unambiguousControlPeer(vendorPeers) { return peer }
+        let selected = observedPeripherals[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first
+        if let peer = [peripheral, selected].compactMap({ $0 }).first(where: {
+            !checkedControlPeers.contains($0.identifier) && $0.state != .disconnecting
+        }) { return peer }
+        return unambiguousControlPeer(central.retrieveConnectedPeripherals(withServices: Self.knownServices))
     }
 
     /// Forget the remembered buds (e.g. when switching to another pair).
@@ -523,7 +536,7 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     private func unambiguousControlPeer(_ peers: [CBPeripheral]) -> CBPeripheral? {
-        let candidates = peers.filter { !checkedControlPeers.contains($0.identifier) }
+        let candidates = peers.filter { !checkedControlPeers.contains($0.identifier) && $0.state != .disconnecting }
         if let exact = candidates.first(where: { $0.identifier == knownID }) { return exact }
         guard let index = model.controlPeerIndex(names: candidates.map(\.name), selectedName: deviceName) else { return nil }
         return candidates[index]
@@ -586,6 +599,7 @@ final class BudsController: NSObject, ObservableObject {
         controlCheckTimer = Timer.scheduledTimer(withTimeInterval: 12, repeats: false) { [weak self] _ in
             guard let self, let current = self.peripheral, current.identifier == id, self.controlCheck == .checking else { return }
             self.note("Control check timed out for \(self.tag(current))")
+            self.cancelAlternates()
             self.finishControlCheck(available: false)
             if current.state == .connected {
                 self.state = .discoveryFailed
@@ -828,6 +842,7 @@ extension BudsController: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
         alternates.removeAll { $0 === p }
+        if finishExpiredControlCheck(p) { return }
         guard p === peripheral else { return }
         if finishCancellation(p) { return }
         reportBluetoothError("Connection failed for \(tag(p))", error)
@@ -841,6 +856,7 @@ extension BudsController: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         alternates.removeAll { $0 === p }
+        if finishExpiredControlCheck(p) { return }
         guard p === peripheral else { return }
         if finishCancellation(p) { return }
         if let error { reportBluetoothError("Disconnected \(tag(p))", error) }
@@ -866,15 +882,17 @@ extension BudsController: CBCentralManagerDelegate {
     }
 
     private func finishCancellation(_ p: CBPeripheral) -> Bool {
-        if expiredControlCheck == p.identifier {
-            expiredControlCheck = nil
-            peripheral = nil
-            return true
-        }
         guard restartAfterCancellation == p.identifier else { return false }
         restartAfterCancellation = nil
         peripheral = nil
         if central.state == .poweredOn { connect(p) }
+        return true
+    }
+
+    private func finishExpiredControlCheck(_ p: CBPeripheral) -> Bool {
+        guard expiredControlCheck == p.identifier else { return false }
+        expiredControlCheck = nil
+        if peripheral === p { peripheral = nil }
         return true
     }
 
